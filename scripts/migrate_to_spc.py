@@ -149,20 +149,36 @@ def load_clubs_registry() -> list:
     except Exception:
         pass
     # 3. Default fallback
-    CLUBS_REGISTRY_CACHE = [{
-        "id": "lake-atitlan",
-        "name": "Rotary Club of Lake Atitlán",
-        "short_name": "Lake Atitlan",
-        "rotary_club_id": ROTARY_LAKE_ATITLAN_CLUB_ID,
-        "spc_club_key": ROTARY_LAKE_ATITLAN_CLUB_KEY,
-        "district": "4250",
-        "country": "Guatemala",
-        "default_city": "Panajachel",
-        "default_state": "Sololá Department",
-        "default_language": "Spanish",
-        "default_lat": 14.703454,
-        "default_lng": -91.191623
-    }]
+    CLUBS_REGISTRY_CACHE = [
+        {
+            "id": "lake-atitlan",
+            "name": "Rotary Club of Lake Atitlán",
+            "short_name": "Lake Atitlan",
+            "rotary_club_id": ROTARY_LAKE_ATITLAN_CLUB_ID,
+            "spc_club_key": ROTARY_LAKE_ATITLAN_CLUB_KEY,
+            "district": "4250",
+            "country": "Guatemala",
+            "default_city": "Panajachel",
+            "default_state": "Sololá Department",
+            "default_language": "Spanish",
+            "default_lat": 14.703454,
+            "default_lng": -91.191623
+        },
+        {
+            "id": "bainbridge-island",
+            "name": "Rotary Club of Bainbridge Island",
+            "short_name": "Bainbridge Island",
+            "rotary_club_id": "",
+            "spc_club_key": "",
+            "district": "5020",
+            "country": "United States",
+            "default_city": "Bainbridge Island",
+            "default_state": "WA",
+            "default_language": "English",
+            "default_lat": 47.6262,
+            "default_lng": -122.5212
+        }
+    ]
     return CLUBS_REGISTRY_CACHE
 
 def get_club_meta(club_slug_or_name: str = "") -> dict:
@@ -172,25 +188,84 @@ def get_club_meta(club_slug_or_name: str = "") -> dict:
         target = "lake-atitlan"
     for c in registry:
         if c.get("id", "").lower() == target or c.get("short_name", "").lower() == target or c.get("name", "").lower() == target:
+            if not c.get("spc_club_key"):
+                resolved_reg = find_partner_club(c.get("short_name") or c.get("name") or target)
+                if resolved_reg and resolved_reg.get("key"):
+                    c["spc_club_key"] = resolved_reg.get("key")
+                    if resolved_reg.get("id") and not c.get("rotary_club_id"):
+                        c["rotary_club_id"] = str(resolved_reg.get("id"))
+                    if resolved_reg.get("district") and not c.get("district"):
+                        c["district"] = str(resolved_reg.get("district"))
             return c
-    # Also check RESOLVED_CLUBS_CACHE if not in registry
-    resolved = RESOLVED_CLUBS_CACHE.get(target)
+    # Also check RESOLVED_CLUBS_CACHE or live find_partner_club lookup if not in registry
+    resolved = RESOLVED_CLUBS_CACHE.get(target) or find_partner_club(club_slug_or_name)
     if resolved and resolved.get("key"):
+        clean_short = str(resolved.get("name") or club_slug_or_name).replace("Rotary Club of ", "").split(",")[0].strip()
         return {
-            "id": re.sub(r'[^a-z0-9]+', '-', target).strip('-'),
-            "name": f"Rotary Club of {resolved.get('name', club_slug_or_name)}",
-            "short_name": resolved.get("name", club_slug_or_name),
+            "id": re.sub(r'[^a-z0-9]+', '-', clean_short.lower()).strip('-'),
+            "name": f"Rotary Club of {clean_short}" if not str(resolved.get("name", "")).lower().startswith("rotary club") else resolved.get("name"),
+            "short_name": clean_short,
             "rotary_club_id": str(resolved.get("id") or ""),
             "spc_club_key": resolved.get("key"),
             "district": str(resolved.get("district") or ""),
             "country": resolved.get("country") or "United States",
-            "default_city": resolved.get("name", ""),
+            "default_city": clean_short,
             "default_state": resolved.get("state") or "",
             "default_language": "English",
             "default_lat": 14.703454,
             "default_lng": -91.191623
         }
     return registry[0]
+
+def resolve_project_club_meta(p: dict, details: dict = None) -> dict:
+    """Determines the primary club for a project from its own metadata/clubs rather than forcing Lake Atitlan."""
+    if details is None:
+        details = p.get("details") or {}
+        if isinstance(details, str):
+            try: details = json.loads(details)
+            except Exception: details = {}
+    gid = str(p.get("id") or p.get("grant_id") or "").strip().upper()
+    explicit_club_id = str(p.get("club_id") or details.get("club_id") or "").strip()
+    host_club_str = str(details.get("host_club") or "").strip()
+    intl_club_str = str(details.get("international_club") or p.get("international_club_name") or "").strip()
+    pclubs_raw = details.get("partner_clubs") or []
+    if isinstance(pclubs_raw, str):
+        pclubs_list = [x.strip() for x in pclubs_raw.split(",") if x.strip()]
+    elif isinstance(pclubs_raw, list):
+        pclubs_list = [str(x).strip() for x in pclubs_raw if str(x).strip()]
+    else:
+        pclubs_list = []
+
+    all_clubs_blob = " | ".join([host_club_str, intl_club_str] + pclubs_list).lower()
+    mentions_lake_atitlan = ("atitlan" in all_clubs_blob or "atitlán" in all_clubs_blob)
+
+    # 1. Explicit non-Lake-Atitlan club_id on the project
+    if explicit_club_id and explicit_club_id.lower() not in ("", "all", "lake-atitlan"):
+        return get_club_meta(explicit_club_id)
+
+    # 2. Known Bainbridge Island historical grant GG1528500
+    if gid == "GG1528500" or "bainbridge" in all_clubs_blob:
+        return get_club_meta("bainbridge-island")
+
+    # 3. If the project lists clubs and Lake Atitlan is NOT among them, resolve from the project's clubs
+    if (host_club_str or intl_club_str) and not mentions_lake_atitlan:
+        # Check if any registered club is among the project's clubs
+        for reg_c in load_clubs_registry():
+            r_id = (reg_c.get("id") or "").lower()
+            r_short = (reg_c.get("short_name") or "").lower()
+            if r_id != "lake-atitlan" and r_short and r_short in all_clubs_blob:
+                return get_club_meta(r_id)
+        # Prefer international_club if resolved, else host_club
+        if intl_club_str:
+            meta_intl = get_club_meta(intl_club_str)
+            if meta_intl and meta_intl.get("spc_club_key") and meta_intl.get("spc_club_key") != ROTARY_LAKE_ATITLAN_CLUB_KEY:
+                return meta_intl
+        if host_club_str:
+            meta_host = get_club_meta(host_club_str)
+            if meta_host and meta_host.get("spc_club_key") and meta_host.get("spc_club_key") != ROTARY_LAKE_ATITLAN_CLUB_KEY:
+                return meta_host
+
+    return get_club_meta(explicit_club_id or host_club_str or "lake-atitlan")
 
 KNOWN_DISTRICTS = {
     "7620": {"key": "9445e695-1a25-4e21-941e-3eff587a0a8f", "name": "7620"},
@@ -854,14 +929,15 @@ def construct_spc_payload(p: dict) -> dict:
     if isinstance(details_pre, str):
         try: details_pre = json.loads(details_pre)
         except Exception: details_pre = {}
-    club_meta = get_club_meta(p.get("club_id") or details_pre.get("club_id") or details_pre.get("host_club"))
+    club_meta = resolve_project_club_meta(p, details_pre)
     host_club_slug = club_meta.get("id") or "lake-atitlan"
-    host_club_key = club_meta.get("spc_club_key") or ROTARY_LAKE_ATITLAN_CLUB_KEY
+    host_club_key = club_meta.get("spc_club_key") or (ROTARY_LAKE_ATITLAN_CLUB_KEY if host_club_slug == "lake-atitlan" else "")
     host_club_short = (club_meta.get("short_name") or "Lake Atitlan").strip()
     host_country = club_meta.get("country") or "Guatemala"
     host_city = club_meta.get("default_city") or "Panajachel"
     host_state = club_meta.get("default_state") or "Sololá Department"
     host_lang = club_meta.get("default_language") or "Spanish"
+    host_dist_num = str(club_meta.get("district") or "4250").strip()
 
     # Always include the permanent deep link back to our project archive map!
     map_url = f"https://mrosen.github.io/rcla_project_map/?source=supabase&club={host_club_slug}&project={gid}"
@@ -892,14 +968,31 @@ def construct_spc_payload(p: dict) -> dict:
     partners = []
     fundings = []
 
-    # Always ensure host club is registered
-    partners.append({
-        "partnerOrganizationKey": host_club_key,
-        "Hour": "",
-        "MoneyDonated": "",
-        "NoOfVolunteer": "",
-        "year": ""
-    })
+    # Always ensure primary/host club is registered if resolved
+    if host_club_key and is_valid_guid(host_club_key):
+        partners.append({
+            "partnerOrganizationKey": host_club_key,
+            "Hour": "",
+            "MoneyDonated": "",
+            "NoOfVolunteer": "",
+            "year": ""
+        })
+
+    # If details.host_club is also specified and resolves to a distinct club (e.g. local host club in El Salvador), include it too
+    explicit_host_str = str(details.get("host_club") or "").strip()
+    if explicit_host_str:
+        matched_explicit_host = find_partner_club(explicit_host_str)
+        eh_key = matched_explicit_host.get("key") if matched_explicit_host else None
+        if eh_key and is_valid_guid(eh_key) and str(eh_key).lower() != str(host_club_key).lower():
+            partners.append({
+                "partnerOrganizationKey": eh_key,
+                "Hour": "",
+                "MoneyDonated": "",
+                "NoOfVolunteer": "",
+                "year": ""
+            })
+            if not host_club_key:
+                host_club_key = eh_key
 
     has_custom_details = bool(details.get("world_fund") or details.get("district_ddf") or details.get("club_contributions") or details.get("partner_clubs") or details.get("partner_districts") or details.get("cooperating_organizations"))
 
@@ -949,7 +1042,7 @@ def construct_spc_payload(p: dict) -> dict:
             target_d = intl_clean_d if (intl_clean_d and intl_clean_d != "4250") else None
             if not target_d:
                 non_host = [re.sub(r'[^0-9]', '', str(d)) for d in raw_pdist if re.sub(r'[^0-9]', '', str(d)) and re.sub(r'[^0-9]', '', str(d)) != "4250"]
-                target_d = non_host[0] if non_host else (raw_pdist[0] if raw_pdist else None)
+                target_d = non_host[0] if non_host else (raw_pdist[0] if raw_pdist else (host_dist_num if host_dist_num != "4250" else None))
 
             if target_d and num_ddf > 0:
                 clean_target = re.sub(r'[^0-9]', '', str(target_d)) or str(target_d).strip()
@@ -971,8 +1064,8 @@ def construct_spc_payload(p: dict) -> dict:
                 amt_val = float(re.sub(r'[^0-9.]', '', str(cc.get("amount", 0))) or 0)
                 amt_str = str(int(amt_val)) if amt_val > 0 else ""
 
-                is_host = (ckey == ROTARY_LAKE_ATITLAN_CLUB_KEY or "lake atitlan" in c_name.lower())
-                use_key = ROTARY_LAKE_ATITLAN_CLUB_KEY if is_host else ckey
+                is_host = bool(host_club_key and (str(ckey).lower() == str(host_club_key).lower() or host_club_short.lower() in c_name.lower()))
+                use_key = host_club_key if is_host else ckey
 
                 if use_key and is_valid_guid(use_key):
                     existing_p = next((pt for pt in partners if str(pt.get("partnerOrganizationKey", "")).lower() == str(use_key).lower()), None)
@@ -1004,8 +1097,8 @@ def construct_spc_payload(p: dict) -> dict:
                     continue
                 matched = find_partner_club(c_name)
                 k = matched.get("key") if matched else None
-                is_host = (k == ROTARY_LAKE_ATITLAN_CLUB_KEY or "lake atitlan" in c_name.lower())
-                use_k = ROTARY_LAKE_ATITLAN_CLUB_KEY if is_host else k
+                is_host = bool(host_club_key and (str(k).lower() == str(host_club_key).lower() or host_club_short.lower() in c_name.lower()))
+                use_k = host_club_key if is_host else k
                 if use_k and is_valid_guid(use_k):
                     existing_p = next((pt for pt in partners if str(pt.get("partnerOrganizationKey", "")).lower() == str(use_k).lower()), None)
                     if not existing_p:
@@ -1039,8 +1132,8 @@ def construct_spc_payload(p: dict) -> dict:
                 amt_val = num_cash if (idx == 0 and num_cash > 0) else 0
                 amt_str = str(int(amt_val)) if amt_val > 0 else ""
 
-                is_host = (ckey == ROTARY_LAKE_ATITLAN_CLUB_KEY or "lake atitlan" in c_str.lower())
-                use_key = ROTARY_LAKE_ATITLAN_CLUB_KEY if is_host else ckey
+                is_host = bool(host_club_key and (str(ckey).lower() == str(host_club_key).lower() or host_club_short.lower() in c_str.lower()))
+                use_key = host_club_key if is_host else ckey
 
                 if use_key and is_valid_guid(use_key):
                     existing_p = next((pt for pt in partners if str(pt.get("partnerOrganizationKey", "")).lower() == str(use_key).lower()), None)
@@ -1088,6 +1181,8 @@ def construct_spc_payload(p: dict) -> dict:
         intl_dist_raw = str(p.get("international_club_district") or p.get("internationalClub_district") or "").strip()
         dist_digits = re.sub(r'[^0-9]', '', intl_dist_raw)
         intl_dist = dist_digits if dist_digits else intl_dist_raw
+        if not intl_dist and host_dist_num and host_dist_num != "4250":
+            intl_dist = host_dist_num
 
         if is_international and gid.startswith("GG"):
             fundings.append({
@@ -1101,25 +1196,26 @@ def construct_spc_payload(p: dict) -> dict:
                     "fundingAmount": str(int(num_budget * 0.35)) if num_budget else "15000",
                     "fundingClubKey": intl_dist
                 })
-            if partner_club_key and partner_club_key != ROTARY_LAKE_ATITLAN_CLUB_KEY:
+            if partner_club_key and partner_club_key != host_club_key:
                 fundings.append({
                     "fundingSource": "Rotary Club",
                     "fundingAmount": str(int(num_budget * 0.15)) if num_budget else "5000",
                     "fundingClubKey": partner_club_key
                 })
-                fundings.append({
-                    "fundingSource": "Rotary Club",
-                    "fundingAmount": str(int(num_budget * 0.05)) if num_budget else "2000",
-                    "fundingClubKey": ROTARY_LAKE_ATITLAN_CLUB_KEY
-                })
-            else:
+                if host_club_key:
+                    fundings.append({
+                        "fundingSource": "Rotary Club",
+                        "fundingAmount": str(int(num_budget * 0.05)) if num_budget else "2000",
+                        "fundingClubKey": host_club_key
+                    })
+            elif host_club_key:
                 fundings.append({
                     "fundingSource": "Rotary Club",
                     "fundingAmount": str(int(num_budget * 0.20)) if num_budget else "5000",
-                    "fundingClubKey": ROTARY_LAKE_ATITLAN_CLUB_KEY
+                    "fundingClubKey": host_club_key
                 })
         else:
-            if partner_club_key and partner_club_key != ROTARY_LAKE_ATITLAN_CLUB_KEY:
+            if partner_club_key and partner_club_key != host_club_key:
                 fundings.append({
                     "fundingSource": "Rotary Club",
                     "fundingAmount": budget_str,
@@ -1131,7 +1227,7 @@ def construct_spc_payload(p: dict) -> dict:
                     "fundingAmount": budget_str,
                     "fundingClubKey": intl_dist
                 })
-            else:
+            elif host_club_key:
                 fundings.append({
                     "fundingSource": "Rotary Club",
                     "fundingAmount": budget_str,
@@ -1155,10 +1251,9 @@ def construct_spc_payload(p: dict) -> dict:
             f_src = f.get("fundingSource", "Other")
             f_type_id = FUNDING_TYPE_APINEW_MAP.get(f_src, FUNDING_TYPE_APINEW_MAP["Other"])
             ckey = f.get("fundingClubKey") or ""
-            is_impl = (
-                str(ckey).lower() == host_club_key.lower()
-                or str(ckey).lower() == ROTARY_LAKE_ATITLAN_CLUB_KEY.lower()
-                or host_club_short.lower() in str(f.get("fundingOtherName", "")).lower()
+            is_impl = bool(
+                (host_club_key and str(ckey).lower() == str(host_club_key).lower())
+                or (host_club_short and host_club_short.lower() in str(f.get("fundingOtherName", "")).lower())
             )
             clean_fundings.append({
                 "fundingTypeId": f_type_id,
@@ -1173,7 +1268,7 @@ def construct_spc_payload(p: dict) -> dict:
     for pt in partners:
         pkey = pt.get("partnerOrganizationKey")
         if is_valid_guid(pkey):
-            is_host = (str(pkey).lower() == host_club_key.lower() or str(pkey).lower() == ROTARY_LAKE_ATITLAN_CLUB_KEY.lower())
+            is_host = bool(host_club_key and str(pkey).lower() == str(host_club_key).lower())
             clean_partners.append({
                 "partnerOrganizationKey": pkey,
                 "partnerCategoryId": PARTNER_CATEGORY_IMPLEMENTING if is_host else PARTNER_CATEGORY_CONTRIBUTING,
@@ -1769,63 +1864,41 @@ async def main():
         else:
             print(f"  [Notice] SPC auth status: {auth_status.get('error')}", flush=True)
 
-        # Step 3: Fetch existing club projects from SPC to prevent duplicates
-        active_club_meta = get_club_meta()
-        active_club_key = active_club_meta.get("spc_club_key") or ROTARY_LAKE_ATITLAN_CLUB_KEY
-        active_club_short = (active_club_meta.get("short_name") or "Lake Atitlan").strip()
-        print(f"\n[3.5/4] Querying Rotary SPC for existing {active_club_short} projects to prevent duplicates...")
-        existing_spc_projects = await page.evaluate("""async ([clubKey, clubName]) => {
-            try {
-                const res = await fetch('https://spc.rotary.org/api/Search', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'accept': '*/*',
-                        'subscriptionkey': 'ROTARY_API_KEY'
-                    },
-                    body: JSON.stringify({
-                        clubKey: clubKey,
-                        limit: '500',
-                        funding: '', areaOfFocus: '', category: '', riyear: '', country: '',
-                        zone: '', district: '', clubType: '', clubName: clubName,
-                        status: '', keyword: '', photo: '', memberId: '', languages: '',
-                        City: '', latitude: '', longitude: '', distance: '', variation: 'en'
-                    })
-                });
-                if (!res.ok) return [];
-                return await res.json();
-            } catch (e) {
-                return [];
-            }
-        }""", [active_club_key, active_club_short])
-
-        print(f"  Found {len(existing_spc_projects)} existing project(s) on SPC for our club.")
-        for ep in existing_spc_projects:
-            print(f"   • {ep.get('title')} (Key: {ep.get('nfKey')})")
-
-        # Resolve any partner clubs using the authenticated browser session
-        print("[3.6/4] Resolving partner Rotary clubs via SPC search API...", flush=True)
+        # Step 3.5: Resolve all project primary, host, international, and partner clubs via authenticated browser session first
+        print("\n[3.5/4] Resolving project & partner Rotary clubs via SPC search API...", flush=True)
         for p_item in to_migrate:
+            p_gid = String(p_item.get("id") or p_item.get("grant_id") or "").strip().upper()
             p_details = p_item.get("details") or {}
             if isinstance(p_details, str):
                 try: p_details = json.loads(p_details)
                 except Exception: p_details = {}
             clubs_to_lookup = []
+            if p_gid == "GG1528500":
+                clubs_to_lookup.append("Bainbridge Island (D5020)")
+            for c_cand_raw in [
+                p_item.get("club_id"),
+                p_details.get("club_id"),
+                p_details.get("host_club"),
+                p_details.get("international_club"),
+                p_item.get("international_club_name")
+            ]:
+                if c_cand_raw and str(c_cand_raw).strip() and str(c_cand_raw).strip().lower() not in ("all", "lake-atitlan"):
+                    c_str_val = str(c_cand_raw).strip()
+                    if c_str_val not in clubs_to_lookup:
+                        clubs_to_lookup.append(c_str_val)
             for c_raw in (p_details.get("partner_clubs") or []):
-                if c_raw and str(c_raw).strip():
+                if c_raw and str(c_raw).strip() and str(c_raw).strip() not in clubs_to_lookup:
                     clubs_to_lookup.append(str(c_raw).strip())
             for cc in (p_details.get("club_contributions_list") or []):
                 c_name = str(cc.get("name", "")).strip()
                 if c_name and c_name not in clubs_to_lookup:
                     clubs_to_lookup.append(c_name)
-            intl_c = str(p_details.get("international_club") or p_item.get("international_club_name") or "").strip()
-            if intl_c and intl_c not in clubs_to_lookup:
-                clubs_to_lookup.append(intl_c)
 
             for c_name in clubs_to_lookup:
                 clean_name = re.sub(r'^(?:RC\s+of\s+|RC\s+|Rotary\s+Club\s+(?:of\s+)?|Club\s+Rotario\s+(?:de\s+)?)', '', c_name, flags=re.I).strip()
                 clean_name = re.sub(r'\s*\(D\d+\)', '', clean_name, flags=re.I).strip()
                 clean_name = re.sub(r'\s*,\s*[A-Z]{2}\b', '', clean_name).strip()
+                clean_name = clean_name.replace("-", " ").strip()
                 clean_key = clean_name.lower()
 
                 # Extract district if specified in club string or project details
@@ -1838,7 +1911,7 @@ async def main():
 
                 cached = RESOLVED_CLUBS_CACHE.get(clean_key) or find_partner_club(c_name)
                 if cached and cached.get("key") and is_valid_guid(cached.get("key")):
-                    print(f"  ✓ Partner club resolved from cache: '{c_name}' -> {cached.get('name')} ({cached.get('key')})", flush=True)
+                    print(f"  ✓ Club resolved from cache: '{c_name}' -> {cached.get('name')} ({cached.get('key')})", flush=True)
                     continue
                 try:
                     res = await page.evaluate("""async ([clubName, districtNumber]) => {
@@ -1888,10 +1961,50 @@ async def main():
                             }
                             RESOLVED_CLUBS_CACHE[clean_key] = entry
                             RESOLVED_CLUBS_CACHE[c_name.lower().strip()] = entry
-                            print(f"  ✓ Resolved partner club via live SPC API: {c_name} -> {m.get('orgName')} ({org_key})", flush=True)
+                            RESOLVED_CLUBS_CACHE[re.sub(r'[^a-z0-9]+', '-', clean_key).strip('-')] = entry
+                            print(f"  ✓ Resolved club via live SPC API: {c_name} -> {m.get('orgName')} ({org_key})", flush=True)
                             save_resolved_clubs()
                 except Exception as ex:
                     print(f"  [Notice] Could not resolve club '{c_name}' in browser: {ex}", flush=True)
+
+        # Step 3.6: Fetch existing club projects from SPC for all target clubs to prevent duplicates
+        existing_spc_projects = []
+        queried_club_keys = set()
+        for p_item in to_migrate:
+            c_meta = resolve_project_club_meta(p_item)
+            c_key = c_meta.get("spc_club_key") or ROTARY_LAKE_ATITLAN_CLUB_KEY
+            c_short = (c_meta.get("short_name") or "Lake Atitlan").strip()
+            if c_key and c_key not in queried_club_keys:
+                queried_club_keys.add(c_key)
+                print(f"\n[3.6/4] Querying Rotary SPC for existing {c_short} projects to prevent duplicates...")
+                club_spc_projects = await page.evaluate("""async ([clubKey, clubName]) => {
+                    try {
+                        const res = await fetch('https://spc.rotary.org/api/Search', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'accept': '*/*',
+                                'subscriptionkey': 'ROTARY_API_KEY'
+                            },
+                            body: JSON.stringify({
+                                clubKey: clubKey,
+                                limit: '500',
+                                funding: '', areaOfFocus: '', category: '', riyear: '', country: '',
+                                zone: '', district: '', clubType: '', clubName: clubName,
+                                status: '', keyword: '', photo: '', memberId: '', languages: '',
+                                City: '', latitude: '', longitude: '', distance: '', variation: 'en'
+                            })
+                        });
+                        if (!res.ok) return [];
+                        return await res.json();
+                    } catch (e) {
+                        return [];
+                    }
+                }""", [c_key, c_short])
+                print(f"  Found {len(club_spc_projects)} existing project(s) on SPC for {c_short}.")
+                for ep in club_spc_projects:
+                    print(f"   • {ep.get('title')} (Key: {ep.get('nfKey')})")
+                    existing_spc_projects.append(ep)
 
         # Step 4: Migration / Update Loop
         print(f"\n[4/4] Beginning processing of {len(to_migrate)} project(s)...")

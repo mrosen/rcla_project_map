@@ -1317,8 +1317,9 @@ function showDetail(idx) {
         + '</div>';
     }
     if (tObj.milestones && tObj.milestones.length > 0) {
+      var sortedMilestones = sortMilestonesByDate(tObj.milestones);
       timelineHtml += '<div class="timeline-container">';
-      tObj.milestones.forEach(function (m) {
+      sortedMilestones.forEach(function (m) {
         timelineHtml += '<div class="timeline-step">'
           + (m.date ? '<div class="timeline-date">' + escapeHtml(m.date) + '</div>' : '')
           + '<div class="timeline-title">' + escapeHtml(m.name || '') + '</div>'
@@ -2158,12 +2159,57 @@ window.triggerProjectSpcExport = async function (projectId, dryRun) {
   });
 };
 
+function parseMilestoneDateValue(dateStr) {
+  if (!dateStr) return Infinity;
+  var s = String(dateStr).trim();
+  if (!s) return Infinity;
+  // Match YYYY-MM-DD, YYYY-MM, or YYYY
+  var m = s.match(/^(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2}))?)?$/);
+  if (m) {
+    var y = parseInt(m[1], 10);
+    var mo = m[2] ? (parseInt(m[2], 10) - 1) : 0;
+    var d = m[3] ? parseInt(m[3], 10) : 1;
+    return Date.UTC(y, mo, d);
+  }
+  var parsed = Date.parse(s);
+  if (!isNaN(parsed)) return parsed;
+  // Extract a 4-digit year if present
+  var yMatch = s.match(/\b(19\d{2}|20\d{2})\b/);
+  if (yMatch) {
+    return Date.UTC(parseInt(yMatch[1], 10), 0, 1);
+  }
+  return Infinity;
+}
+
+function sortMilestonesByDate(milestones) {
+  if (!Array.isArray(milestones)) return [];
+  return milestones
+    .map(function (item, idx) {
+      return { item: item, idx: idx, ts: parseMilestoneDateValue(item && item.date) };
+    })
+    .sort(function (a, b) {
+      if (a.ts !== b.ts) return a.ts - b.ts;
+      return a.idx - b.idx;
+    })
+    .map(function (w) { return w.item; });
+}
+
+window.sortMilestoneRowsInDom = function () {
+  var payload = window.getTimelinePayload();
+  var container = document.getElementById('milestones-builder-container');
+  if (!container) return;
+  container.innerHTML = '';
+  payload.milestones.forEach(function (m) {
+    addMilestoneRow(m.name, m.date, m.notes);
+  });
+};
+
 window.renderMilestonesBuilder = function (milestones, isGlobalGrant) {
   var container = document.getElementById('milestones-builder-container');
   if (!container) return;
   container.innerHTML = '';
 
-  var list = milestones && Array.isArray(milestones) ? milestones.slice() : [];
+  var list = milestones && Array.isArray(milestones) ? sortMilestonesByDate(milestones) : [];
   if (list.length === 0) {
     if (isGlobalGrant) {
       list = [
@@ -2211,19 +2257,27 @@ window.moveMilestoneRow = function (btn, dir) {
 
 window.getTimelinePayload = function () {
   var backstory = (document.getElementById('edit-timeline-backstory') && document.getElementById('edit-timeline-backstory').value.trim()) || '';
-  var milestones = [];
+  var rawMilestones = [];
   document.querySelectorAll('#milestones-builder-container .milestone-row').forEach(function (r, idx) {
     var nameInp = r.querySelector('.milestone-name');
     var dateInp = r.querySelector('.milestone-date');
     var notesInp = r.querySelector('.milestone-notes');
     if (nameInp && nameInp.value.trim()) {
-      milestones.push({
-        id: 'm_' + (idx + 1),
+      rawMilestones.push({
         name: nameInp.value.trim(),
         date: dateInp ? dateInp.value.trim() : '',
         notes: notesInp ? notesInp.value.trim() : ''
       });
     }
+  });
+  var sorted = sortMilestonesByDate(rawMilestones);
+  var milestones = sorted.map(function (m, idx) {
+    return {
+      id: 'm_' + (idx + 1),
+      name: m.name,
+      date: m.date,
+      notes: m.notes
+    };
   });
   return { backstory: backstory, milestones: milestones };
 };
@@ -2621,7 +2675,7 @@ window.applyAiDraftToForm = function (draft) {
       var mContainer = document.getElementById('milestones-builder-container');
       if (mContainer) {
         mContainer.innerHTML = '';
-        draft.timeline.milestones.forEach(function (m) {
+        sortMilestonesByDate(draft.timeline.milestones).forEach(function (m) {
           addMilestoneRow(m.name, m.date, m.notes);
         });
       }
@@ -2901,7 +2955,10 @@ window.openEditForm = function (idx) {
     + '    </div>'
     + '    <label style="font-size:11px;font-weight:bold;color:#475569;display:block;margin-bottom:4px;">Milestones (e.g. Submitted, Approved, Implementation, Handover)</label>'
     + '    <div id="milestones-builder-container"></div>'
-    + '    <button type="button" onclick="addMilestoneRow()" style="margin-top:6px;padding:4px 10px;font-size:11px;background:#e2e8f0;border:none;border-radius:4px;cursor:pointer;font-weight:600;">+ Add Milestone</button>'
+    + '    <div style="display:flex;gap:6px;margin-top:6px;">'
+    + '      <button type="button" onclick="addMilestoneRow()" style="padding:4px 10px;font-size:11px;background:#e2e8f0;border:none;border-radius:4px;cursor:pointer;font-weight:600;">+ Add Milestone</button>'
+    + '      <button type="button" onclick="sortMilestoneRowsInDom()" style="padding:4px 10px;font-size:11px;background:#dbeafe;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:4px;cursor:pointer;font-weight:600;" title="Sort milestones chronologically by date">⇅ Sort by Date</button>'
+    + '    </div>'
     + '  </div>'
     + '  <div style="background:#f8fafc;border:1px solid #e2e8f0;padding:12px;border-radius:6px;margin-bottom:14px;">'
     + '    <label style="font-size:12px;font-weight:bold;color:#1e293b;display:block;margin-bottom:6px;">💰 Financial Breakdown & Partner Organizations</label>'

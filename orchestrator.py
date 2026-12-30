@@ -1174,12 +1174,21 @@ Return ONLY valid JSON matching this schema.
         if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict):
             parsed = parsed[0]
 
-        # Enforce character limits strictly as safety net
+        # Enforce character limits strictly as safety net and sort milestones chronologically
         if isinstance(parsed, dict):
             if "brief_overview" in parsed and parsed["brief_overview"] and len(str(parsed["brief_overview"])) > 100:
                 parsed["brief_overview"] = str(parsed["brief_overview"])[:97].rsplit(' ', 1)[0] + "..."
             if "complete_overview" in parsed and parsed["complete_overview"] and len(str(parsed["complete_overview"])) > 1000:
                 parsed["complete_overview"] = str(parsed["complete_overview"])[:997].rsplit(' ', 1)[0] + "..."
+            tl = parsed.get("timeline")
+            if isinstance(tl, dict) and isinstance(tl.get("milestones"), list):
+                def _ms_sort_key(idx_item):
+                    idx, m = idx_item
+                    d_str = str((m or {}).get("date") or "").strip()
+                    if not d_str:
+                        return (1, "9999-99-99", idx)
+                    return (0, d_str, idx)
+                tl["milestones"] = [m for _, m in sorted(enumerate(tl["milestones"]), key=_ms_sort_key)]
 
         return {
             "success": True,
