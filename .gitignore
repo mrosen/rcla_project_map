@@ -7,6 +7,8 @@ new_csv_rows.csv
 # Python caches
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 
 # Local debug & trace captures
 spc_trace.zip

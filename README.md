@@ -1,52 +1,69 @@
-# Map of Projects for Rotary Club of Lake Atitlan (rcla_project_map)
+# Rotary Club of Lake Atitlán — Project Map
 
-## Project Map Maintenance Notes
-To facilitate discussions about club projects, we maintain an online map of those projects.  It shows where and what they are.  You can visit the map directly here:  https://mrosen.github.io/rcla_project_map/index.html.  It is integrated into the club's website also.
+Interactive multi-club Google Maps archive and integration workbench for the **Rotary Club of Lake Atitlán** and partnering Rotary clubs.
 
-The map is a custom application built  using the GoogleMaps API.  It runs out of my github account.  This is important because that dictates how we update the map.  All the projects the map shows come from a “CSV” file that lists one row for each project displayed.  To maintain that file, we use an excel spreadsheet. Both of those files are stored in github.  To update the map:
-- Use Excel or Calc to update the RCLA_Projects_Formatted.xlsx  as needed.  Each row is a different project.
-- Export the excel spreadsheet as “RCLA_Projects.csv”  Use the UTF8 option.
-- “Add” both of these changes to git
-- “Push” your changes back to the github server.
+- **Live Map (GitHub Pages)**: https://mrosen.github.io/rcla_project_map/
+- **Contacts Directory**: https://mrosen.github.io/rcla_project_map/contacts_directory.html
 
-From there on, it’s all automatic.  If you make a mistake, you’ll see it on the map.  
+---
 
-### How to Get Started
-- Create a GitHub Account.  It’s free
-- Clone this rcla_project_map repo:  https://github.com/mrosen/rcla_project_map
+## Architecture
 
-The result of cloning the repo is that you'll have all those files locally.  Do your editing in Excel, save your work (overwritting the earlier version of the file) and when you're done, export to CSV (again overwriting)
+1. **Frontend SPA (`index.html`, `js/`)** — Native browser ES modules (zero build step) with Google Maps, Chart.js, DOMPurify + Marked, and Supabase JS client:
+   - `js/config.js` — Environment URLs & default club registry
+   - `js/state/store.js` — `AppStore` state & filtering
+   - `js/utils/formatters.js` — Pure formatting, milestone sorting, SPC URL normalization, Markdown sanitization
+   - `js/api/supabaseRepo.js` — Supabase Auth, PostgreSQL CRUD, and `project-media` Storage
+   - `js/api/orchestratorClient.js` — Authenticated FastAPI orchestrator HTTP & SSE client
+   - `js/map/MapController.js` — Google Maps pins, hover pulse, Places search, club bounds, location picker
+   - `js/views/` — `OverviewView`, `ProjectListView`, `ProjectDetailView`, `ProjectEditorView`, `filterBar`
+   - `js/maintainer/MaintainerController.js` — Maintainer Auth modal, MyRotary session credentials & Okta MFA, Add Club modal, live log drawer
+   - `js/app.js` — Composition root
+2. **Canonical Datastore (Supabase Cloud)** — PostgreSQL (`projects`, `project_links`, `project_assets`, `clubs`, `maintainers`) + `project-media` Storage bucket. All application logic reads exclusively from Supabase.
+3. **Backend Orchestrator (`orchestrator.py` + `rcla/`)** — Thin FastAPI server (deployed on Google Cloud Run via `Dockerfile`, or locally on port `8000`) delegating to the shared `rcla` Python package:
+   - `rcla/config.py`, `rcla/models.py`, `rcla/supabase_repo.py`
+   - `rcla/auth.py` — Supabase Auth JWT verification for Maintainer endpoints
+   - `rcla/job_runner.py` — Subprocess worker manager, job-scoped IPC, SSE log streaming
+   - `rcla/rotary_auth.py` — Shared Playwright MyRotary/Okta login + MFA handler
+   - `rcla/club_resolver.py` & `rcla/spc_payload.py` — Multi-club resolver & Rotary SPC payload builder
+   - `rcla/ai_synthesizer.py` — PyMuPDF text extraction + Gemini structured drafting
+4. **Automation Workers (`scripts/`)** — Playwright automation for Rotary Grant Center (`scripts/download_grant_center.py`), Rotary Service Project Center (`scripts/migrate_to_spc.py`), and the 4-stage contacts harvesting pipeline.
 
-### How to "push" the changes back to github
-  - "git add RCLA_Projects.csv RCLA_Projects_Formatted.xlsx"
-  - "git commit -m 'udate ...'"
-  - "git push"
+---
 
+## Local Development
 
-========================================================
+```bash
+# 1. Start the local orchestrator + static web server on port 8000
+./start_server.sh
+# Or directly:
+/home/msr/venv/bin/python3 orchestrator.py
+```
 
-Currently uses my personal Google Maps API key.
+Open **http://localhost:8000** in your browser. Press `Ctrl+Shift+M` (or add `?maint=1`) to toggle Maintainer Mode.
 
-Here's where I can see the billing
-  https://console.cloud.google.com/billing/0166F7-B38A06-FF1322?project=elite-hangar-388623
+### Maintainer Security Setup (One-Time in Supabase Dashboard)
+1. In **Supabase Dashboard → Authentication → Users**, create your maintainer account (email + password — never stored in git or `.env`).
+2. In **Supabase Dashboard → SQL Editor**, edit the `INSERT INTO public.maintainers` email in `sql/002_security_rls_and_clubs.sql` and run it to create `public.clubs`, `public.maintainers`, and tighten write RLS policies while keeping public reads open.
+3. For local-only testing without signing in, you may optionally set `DEV_AUTH_BYPASS=true` in your local `.env` (off by default in production/Docker).
 
-Here's the Github Repo where I keep all this.
-  https://github.com/mrosen/rcla_project_map
+---
 
-It uses GitHub Pages to host the site:
-  https://mrosen.github.io/rcla_project_map/index.html
-  After you push, you may need to visit the file on repo to coax a refresh.  For example, https://github.com/mrosen/rcla_project_map/blob/main/RCLA_Projects.csv
+## Quality Assurance & Tests
 
-To reference from Windows assuming checkout via WSL:
-  \\wsl.localhost\Ubuntu\home\mrosen\rcla_project_map
+```bash
+# Install dev QA dependencies
+pip install -r requirements.txt -r requirements-dev.txt
 
-To test locally, 
-  python3 -m http.server
-  http://localhost:8000/
+# Python lint
+ruff check orchestrator.py rcla tests scripts/migrate_to_spc.py
 
-  python orchestrator.py
-  
-  **********************************
-  Don't forget to modify index.html to reference the local copy of main.js!
+# Python unit & FastAPI integration tests
+pytest -v
 
-  The data is managed in the Excel spreadsheet.  That we export to the CSV file (Unicode, UTF8)
+# Frontend ES module syntax & unit tests
+for f in $(find js -name '*.js' | sort); do node --check "$f"; done
+node --test tests/js/*.test.mjs
+```
+
+All checks run automatically on every push and pull request to `main` via `.github/workflows/ci.yml`.

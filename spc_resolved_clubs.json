@@ -910,5 +910,91 @@
     "district": "5110",
     "state": null,
     "country": null
+  },
+  "san salvador (d4240)": {
+    "key": "dbd4708c-635b-432d-8a8d-ea50c283c5e0",
+    "name": "San Salvador Cuscatl\u00e1n, El Salvador",
+    "id": null,
+    "district": "4240",
+    "state": null,
+    "country": null
+  },
+  "san salvador": {
+    "key": "dbd4708c-635b-432d-8a8d-ea50c283c5e0",
+    "name": "San Salvador Cuscatl\u00e1n, El Salvador",
+    "id": null,
+    "district": "4240",
+    "state": null,
+    "country": null
+  },
+  "lake atitlan (d4250)": {
+    "key": "7de94f72-4330-4015-9ba9-5fac50225049",
+    "name": "Lake Atitlan",
+    "id": "84633",
+    "district": "4250"
+  },
+  "bainbridge island": {
+    "key": "4492ea7e-500b-4f0c-9afa-4e57c28b4918",
+    "name": "Bainbridge Island",
+    "id": null,
+    "district": "5020",
+    "state": "WA",
+    "country": "United States"
+  },
+  "pelhams": {
+    "key": "a5d19658-04f2-4202-a05f-f427f02f713f",
+    "name": "Pelhams, The",
+    "id": null,
+    "district": "7230",
+    "state": "NY",
+    "country": "United States"
+  },
+  "the": {
+    "key": "cf8cad49-b925-4483-a19f-a766485e6adf",
+    "name": "'Op Seyst', te Zeist",
+    "id": null,
+    "district": null,
+    "state": null,
+    "country": "Netherlands"
+  },
+  "ybor city": {
+    "key": "ee4e871e-f29e-4a36-9933-a87d468cc464",
+    "name": "Ybor City",
+    "id": null,
+    "district": "6890",
+    "state": "FL",
+    "country": "United States"
+  },
+  "san salvador noroeste": {
+    "key": "9ad2f74a-ffd2-4c6f-b189-33fda5b5c3e0",
+    "name": "San Salvador Noroeste",
+    "id": null,
+    "district": "4240",
+    "state": null,
+    "country": "El Salvador"
+  },
+  "burlington": {
+    "key": "23466256-9d0d-435b-b78d-61af8717b081",
+    "name": "Burlington",
+    "id": null,
+    "district": "6270",
+    "state": "WI",
+    "country": "United States"
+  },
+  "findlay": {
+    "key": "974e82e7-7c53-424a-b5e9-9caea06cb9f3",
+    "name": "Findlay",
+    "id": null,
+    "district": "6600",
+    "state": "OH",
+    "country": "United States"
+  },
+  "poulsbo-north kitsap": {
+    "key": "8bb2698e-f67e-4e27-ae56-efce25872775",
+    "name": "Poulsbo-North Kitsap",
+    "id": null,
+    "district": "5020",
+    "state": "WA",
+    "country": "United States"
   }
 }

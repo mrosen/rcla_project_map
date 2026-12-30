@@ -3,26 +3,26 @@
 <head>
   <meta charset="UTF-8">
   <title>Rotary Club of Lake Atitlán — Project Map</title>
-  <link rel="stylesheet" href="https://unpkg.com/easymde/dist/easymde.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+    integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"
+    crossorigin="anonymous"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: Arial, sans-serif; font-size: 14px; color: #333; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
     #maintainer-panel { background: #0f172a; color: #f8fafc; padding: 6px 16px; display: none; align-items: center; justify-content: space-between; font-size: 12px; z-index: 1000; border-bottom: 2px solid #3b82f6; flex-shrink: 0; }
-    .maint-group { display: flex; align-items: center; gap: 10px; }
+    .maint-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     #sync-status-badge { padding: 2px 8px; border-radius: 10px; font-weight: 600; font-size: 10px; text-transform: uppercase; background: #475569; color: #fff; }
     .maint-btn { color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-weight: 500; font-size: 11px; transition: opacity 0.15s; }
     .maint-btn:hover { opacity: 0.9; }
     .btn-dry  { background: #3b82f6; }
     .btn-sync { background: #059669; }
-    .btn-diff { background: #6366f1; }
-    .btn-push { background: #d97706; }
     .btn-new  { background: #8b5cf6; }
     .btn-log  { background: #334155; }
     #log-drawer { display: none; background: #020617; color: #38bdf8; font-family: Consolas, Menlo, Monaco, monospace; font-size: 11px; padding: 8px 16px; height: 120px; overflow-y: auto; border-bottom: 1px solid #1e293b; flex-shrink: 0; }
     .log-line { margin-bottom: 2px; }
     #nav { background: #1a3a5c; color: white; display: flex; align-items: center; padding: 0 16px; height: 48px; flex-shrink: 0; gap: 8px; }
-    #nav .club-name { font-size: 15px; font-weight: bold; margin-right: auto; }
+    #nav .club-name { font-size: 15px; font-weight: bold; margin-right: auto; cursor: default; }
     #nav button { background: transparent; border: 1px solid rgba(255,255,255,0.4); color: white; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 13px; transition: background 0.15s; }
     #nav button:hover  { background: rgba(255,255,255,0.15); }
     #nav button.active { background: rgba(255,255,255,0.25); border-color: white; }
@@ -47,22 +47,14 @@
     #detail-panel .meta-item label { display: block; font-size: 11px; color: #888; text-transform: uppercase; margin-bottom: 2px; }
     #detail-panel .meta-item span { font-size: 13px; color: #222; font-weight: 500; }
     #detail-panel .narrative { background: white; border: 1px solid #ddd; border-radius: 6px; padding: 12px; line-height: 1.6; color: #444; margin-bottom: 12px; }
-    .EasyMDEContainer { margin-bottom: 12px; background: white; }
-    .EasyMDEContainer .CodeMirror { font-size: 13px; min-height: 180px; border-color: #cbd5e1; }
-    .EasyMDEContainer.editor-fullscreen { position: static !important; width: 100% !important; height: auto !important; z-index: auto !important; }
-    .EasyMDEContainer .editor-preview-side { position: static !important; width: 100% !important; }
-    .paste-zone { border: 2px dashed #94a3b8; border-radius: 6px; padding: 12px; text-align: center; background: #f8fafc; color: #475569; font-size: 12px; margin-bottom: 12px; cursor: pointer; transition: all 0.2s; }
-    .paste-zone:hover, .paste-zone.dragover { border-color: #3b82f6; background: #eff6ff; color: #1d4ed8; }
-    #diff-modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 999999; align-items: center; justify-content: center; }
-    .diff-content { background: #fff; width: 960px; max-width: 95vw; height: 85vh; border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
-    .diff-body { flex: 1; overflow-y: auto; padding: 16px; background: #0f172a; color: #f8fafc; font-family: Consolas, Menlo, Monaco, monospace; font-size: 12px; white-space: pre-wrap; line-height: 1.5; }
-    .diff-line-add { color: #4ade80; background: rgba(74, 222, 128, 0.1); display: block; }
-    .diff-line-del { color: #f87171; background: rgba(248, 113, 113, 0.1); display: block; }
-    .diff-line-hunk { color: #38bdf8; font-weight: bold; margin-top: 8px; display: block; }
+    .narrative img { max-width: 100%; height: auto; border-radius: 6px; margin: 10px 0; border: 1px solid #cbd5e1; display: block; }
+    .paste-drop-zone { border: 2px dashed #94a3b8; border-radius: 6px; padding: 10px; text-align: center; background: #f8fafc; color: #475569; font-size: 12px; margin: 10px 0; cursor: pointer; }
+    .paste-drop-zone:hover { border-color: #3b82f6; background: #eff6ff; color: #1d4ed8; }
     .files-section { background: white; border: 1px solid #ddd; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
     .files-section a { display: flex; align-items: center; gap: 8px; padding: 6px 4px; color: #1a3a5c; text-decoration: none; border-bottom: 1px solid #f0f0f0; }
-    .photo-carousel { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; }
-    .photo-carousel img { height: 140px; border-radius: 6px; cursor: pointer; object-fit: cover; border: 1px solid #ddd; }
+    .photo-carousel { display: flex; gap: 10px; overflow-x: auto; margin-bottom: 14px; padding-bottom: 6px; min-height: 140px; align-items: center; }
+    .photo-carousel img { height: 140px; min-width: 140px; max-width: 220px; border-radius: 6px; cursor: pointer; object-fit: cover; border: 1px solid #cbd5e1; background: #f1f5f9; display: block; transition: transform 0.15s ease; }
+    .photo-carousel img:hover { transform: scale(1.02); border-color: #3b82f6; }
     .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
     .filters select, .filters input { padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: white; }
     #list-panel table { width: 100%; border-collapse: collapse; font-size: 13px; background: white; border: 1px solid #ddd; }
@@ -71,27 +63,18 @@
     #list-panel td { padding: 7px 10px; border-bottom: 1px solid #eee; }
     #list-panel tr:hover td { background: #eef4fc; cursor: pointer; }
 
-    /* Character Counter & SPC Badges */
     .char-counter { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; transition: all 0.15s ease; }
     .counter-normal { background: #e2e8f0; color: #475569; }
     .counter-warn { background: #fef3c7; color: #b45309; border: 1px solid #fde047; }
     .counter-limit { background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; font-weight: bold; }
-
-    /* AI Drafting Toolbar & Action Buttons */
-    .btn-ai { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; transition: opacity 0.15s; }
+    .btn-ai { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
     .btn-ai:hover { opacity: 0.9; }
-
-    /* Sync Chips */
     .sync-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600; }
     .chip-green { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
     .chip-orange { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
     .chip-gray { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
-
-    /* Milestone Builder */
     .milestone-row { display: grid; grid-template-columns: 140px 110px 1fr 60px; gap: 6px; align-items: center; margin-bottom: 6px; padding: 6px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; }
     .milestone-row input { padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 11px; }
-
-    /* Timeline presentation in Public Detail View */
     .timeline-container { border-left: 2px solid #3b82f6; margin-left: 10px; padding-left: 18px; margin-top: 10px; margin-bottom: 16px; }
     .timeline-step { position: relative; margin-bottom: 14px; }
     .timeline-step::before { content: ''; position: absolute; left: -24px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: #3b82f6; border: 2px solid #fff; box-shadow: 0 0 0 2px #3b82f6; }
@@ -99,8 +82,10 @@
     .timeline-title { font-weight: 600; font-size: 13px; color: #1e293b; margin-top: 1px; }
     .timeline-notes { font-size: 12px; color: #475569; margin-top: 2px; }
 
-    /* AI Notes Modal & Multi-Club / Auth Modals */
-    #ai-notes-modal, #rotary-auth-modal, #add-club-modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 999999; align-items: center; justify-content: center; }
+    #ai-notes-modal, #rotary-auth-modal, #add-club-modal, #maintainer-auth-modal {
+      display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6); z-index: 999999; align-items: center; justify-content: center;
+    }
     .ai-modal-content { background: #fff; width: 640px; max-width: 95vw; border-radius: 8px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); display: flex; flex-direction: column; overflow: hidden; }
     #club-selector { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px; padding: 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer; outline: none; margin-left: 10px; }
     #club-selector option { background: #1e293b; color: #fff; }
@@ -116,15 +101,16 @@
       <span id="sync-step" class="local-only-btn" style="color: #94a3b8;"></span>
     </div>
     <div class="maint-group">
-      <button id="btn-rotary-account" class="maint-btn" onclick="openRotaryAuthModal()" style="background:#0284c7;" title="Configure your MyRotary.org credentials for Grant Center Sync & SPC Export">🔐 MyRotary Account</button>
-      <button class="maint-btn btn-new" onclick="openCreateForm()">➕ New Project</button>
-      <button id="btn-sync-dry" class="maint-btn btn-dry local-only-btn" onclick="triggerSync(true)" title="Audit and check Grant Center against catalog">Grant Sync (Dry)</button>
-      <button id="btn-sync-live" class="maint-btn btn-sync local-only-btn" onclick="triggerSync(false)" title="Full import and sync from Grant Center">Grant Sync (Live)</button>
-      <button id="btn-spc-dry" class="maint-btn" onclick="triggerSpcExport(true)" style="background:#2563eb;" title="Dry run export of projects to Rotary Service Project Center">SPC Export (Dry)</button>
-      <button id="btn-spc-live" class="maint-btn" onclick="triggerSpcExport(false)" style="background:#1d4ed8;" title="Export projects to Rotary Service Project Center">SPC Export (Live)</button>
-      <button id="btn-cancel-task" class="maint-btn" onclick="cancelActiveTask()" style="display:none;background:#dc2626;font-weight:700;" title="Cancel the currently running sync or export task">🛑 Cancel Task</button>
-      <button class="maint-btn btn-log local-only-btn" onclick="toggleLogConsole()">Logs</button>
-      <button class="maint-btn" onclick="toggleMaintenanceMode(false)" style="background:#475569;font-size:10px;padding:2px 8px;margin-left:4px;" title="Exit maintenance mode">✕ Exit Maint</button>
+      <button id="btn-maintainer-signin" class="maint-btn" style="background:#dc2626;" title="Sign in with your Supabase Maintainer account">🔑 Maintainer Sign In</button>
+      <button id="btn-rotary-account" class="maint-btn" style="background:#0284c7;" title="Configure your MyRotary.org credentials for Grant Center Sync & SPC Export">🔐 MyRotary Account</button>
+      <button id="btn-new-project" class="maint-btn btn-new">➕ New Project</button>
+      <button id="btn-sync-dry" class="maint-btn btn-dry local-only-btn" title="Audit and check Grant Center against catalog">Grant Sync (Dry)</button>
+      <button id="btn-sync-live" class="maint-btn btn-sync local-only-btn" title="Full import and sync from Grant Center">Grant Sync (Live)</button>
+      <button id="btn-spc-dry" class="maint-btn" style="background:#2563eb;" title="Dry run export of projects to Rotary Service Project Center">SPC Export (Dry)</button>
+      <button id="btn-spc-live" class="maint-btn" style="background:#1d4ed8;" title="Export projects to Rotary Service Project Center">SPC Export (Live)</button>
+      <button id="btn-cancel-task" class="maint-btn" style="display:none;background:#dc2626;font-weight:700;" title="Cancel the currently running sync or export task">🛑 Cancel Task</button>
+      <button id="btn-toggle-logs" class="maint-btn btn-log local-only-btn">Logs</button>
+      <button id="btn-exit-maint" class="maint-btn" style="background:#475569;font-size:10px;padding:2px 8px;margin-left:4px;" title="Exit maintenance mode">✕ Exit Maint</button>
     </div>
   </div>
 
@@ -132,16 +118,16 @@
 
   <div id="nav">
     <div style="display:flex;align-items:center;margin-right:auto;min-width:0;">
-      <span class="club-name" id="nav-club-title" ondblclick="toggleMaintenanceMode()" style="margin-right:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="Rotary Club — Projects">Rotary Club of Lake Atitlán — Projects</span>
-      <select id="club-selector" onchange="handleClubSelectionChange(this.value)" title="Switch Rotary Club view">
+      <span class="club-name" id="nav-club-title" style="margin-right:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="Rotary Club — Projects">Rotary Club of Lake Atitlán — Projects</span>
+      <select id="club-selector" title="Switch Rotary Club view">
         <option value="lake-atitlan">Rotary Club of Lake Atitlán (D4250)</option>
         <option value="all">🌎 All Rotary Clubs</option>
       </select>
     </div>
     <button id="btn-overview" class="active">Overview</button>
     <button id="btn-list">Projects</button>
-    <button id="btn-maint-toggle" onclick="toggleMaintenanceMode()" style="display:none;background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:4px;padding:3px 10px;font-size:11px;cursor:pointer;margin-left:8px;font-weight:600;align-items:center;gap:4px;" title="Toggle Maintainer Tools Bar (Ctrl+Shift+M)">🛠️ Maintainer Mode</button>
-    <div id="backend-status-indicator" onclick="handleBackendIndicatorClick(event)" style="display:none;align-items:center;gap:6px;font-size:11px;padding:4px 10px;border-radius:12px;background:rgba(16,185,129,0.18);border:1px solid #10b981;color:#34d399;font-weight:600;margin-left:8px;cursor:pointer;user-select:none;transition:all 0.2s;" title="Database status (Click to toggle Maintainer Mode, or press Ctrl+Shift+M)">
+    <button id="btn-maint-toggle" style="display:none;background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:4px;padding:3px 10px;font-size:11px;cursor:pointer;margin-left:8px;font-weight:600;align-items:center;gap:4px;" title="Toggle Maintainer Tools Bar (Ctrl+Shift+M)">🛠️ Maintainer Mode</button>
+    <div id="backend-status-indicator" style="display:none;align-items:center;gap:6px;font-size:11px;padding:4px 10px;border-radius:12px;background:rgba(16,185,129,0.18);border:1px solid #10b981;color:#34d399;font-weight:600;margin-left:8px;cursor:pointer;user-select:none;transition:all 0.2s;" title="Database status (Click to toggle Maintainer Mode, or press Ctrl+Shift+M)">
       <span style="width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 6px #34d399;"></span>
       <span id="backend-status-text">⚡ Supabase Cloud</span>
     </div>
@@ -152,14 +138,51 @@
       <div id="map"></div>
     </div>
     <div id="divider"></div>
-    <div id="right-pane"><div id="loading">Loading project data…</div></div>
+    <div id="right-pane"><div id="loading" style="padding:20px;">Loading project data…</div></div>
   </div>
 
+  <!-- Supabase Maintainer Sign-In Modal (Email + Password, hosted by Supabase Auth) -->
+  <div id="maintainer-auth-modal">
+    <div class="ai-modal-content" style="width:460px;">
+      <div style="background:#0f172a;color:white;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;font-size:14px;color:white;">🔑 Maintainer Sign In (Supabase Auth)</h3>
+        <button type="button" id="btn-close-maint-auth" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
+      </div>
+      <div style="padding:16px;">
+        <div id="maint-signed-in-box" style="display:none;">
+          <p style="font-size:13px;color:#1e293b;margin-bottom:12px;">
+            Signed in as maintainer: <strong id="maint-signed-in-email"></strong>
+          </p>
+          <button type="button" id="btn-maint-signout" style="padding:7px 14px;background:#dc2626;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Sign Out</button>
+        </div>
+        <div id="maint-signin-form">
+          <p style="font-size:12px;color:#475569;margin-bottom:12px;line-height:1.45;">
+            Sign in with your <strong>Supabase Maintainer</strong> email and password to edit projects, upload media, or run Grant Center &amp; SPC sync jobs.
+          </p>
+          <div style="margin-bottom:10px;">
+            <label style="font-size:11px;font-weight:bold;display:block;margin-bottom:3px;color:#1e293b;">Maintainer Email</label>
+            <input type="email" id="maint-email-input" placeholder="maintainer@example.com" autocomplete="username" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:4px;font-size:13px;">
+          </div>
+          <div style="margin-bottom:10px;">
+            <label style="font-size:11px;font-weight:bold;display:block;margin-bottom:3px;color:#1e293b;">Password</label>
+            <input type="password" id="maint-password-input" placeholder="Enter your Supabase password" autocomplete="current-password" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:4px;font-size:13px;">
+          </div>
+          <div id="maint-auth-error" style="display:none;color:#dc2626;font-size:12px;margin-top:6px;"></div>
+        </div>
+      </div>
+      <div style="background:#f8fafc;padding:10px 16px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #e2e8f0;">
+        <button type="button" id="btn-cancel-maint-auth" style="padding:6px 12px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Close</button>
+        <button type="button" id="btn-submit-maint-signin" style="padding:6px 16px;background:#059669;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Sign In</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini AI Notes Modal -->
   <div id="ai-notes-modal">
     <div class="ai-modal-content">
       <div style="background:#4f46e5;color:white;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
         <h3 style="margin:0;font-size:14px;color:white;">✨ Gemini AI: Draft Project from Notes / Text</h3>
-        <button type="button" onclick="closeAiNotesModal()" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
+        <button type="button" id="btn-close-ai-notes" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
       </div>
       <div style="padding:16px;">
         <p style="font-size:12px;color:#475569;margin-bottom:8px;">
@@ -169,8 +192,8 @@
         <div id="ai-notes-error" style="display:none;color:#dc2626;font-size:12px;margin-top:6px;"></div>
       </div>
       <div style="background:#f8fafc;padding:10px 16px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #e2e8f0;">
-        <button type="button" onclick="closeAiNotesModal()" style="padding:6px 14px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Cancel</button>
-        <button type="button" id="btn-run-ai-notes" onclick="executeAiDraftFromNotes()" style="padding:6px 16px;background:#4f46e5;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">✨ Generate Draft</button>
+        <button type="button" id="btn-cancel-ai-notes" style="padding:6px 14px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Cancel</button>
+        <button type="button" id="btn-run-ai-notes" style="padding:6px 16px;background:#4f46e5;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">✨ Generate Draft</button>
       </div>
     </div>
   </div>
@@ -180,7 +203,7 @@
     <div class="ai-modal-content" style="width:520px;">
       <div style="background:#0284c7;color:white;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
         <h3 style="margin:0;font-size:14px;color:white;">🔐 MyRotary.org Account Credentials</h3>
-        <button type="button" onclick="closeRotaryAuthModal()" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
+        <button type="button" id="btn-close-rotary-auth" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
       </div>
       <div style="padding:16px;">
         <p style="font-size:12px;color:#475569;margin-bottom:12px;line-height:1.45;">
@@ -199,7 +222,7 @@
           <p style="font-size:11px;color:#92400e;margin-bottom:8px;">MyRotary (Okta) requested a verification code. Enter the 6-digit code from your authenticator app or email:</p>
           <div style="display:flex;gap:8px;">
             <input type="text" id="rotary-mfa-input" placeholder="6-digit code" maxlength="8" style="flex:1;padding:6px 10px;border:1px solid #f59e0b;border-radius:4px;font-size:14px;font-weight:bold;letter-spacing:2px;">
-            <button type="button" onclick="submitRotaryMfaCode()" style="padding:6px 14px;background:#d97706;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Submit Code</button>
+            <button type="button" id="btn-submit-rotary-mfa" style="padding:6px 14px;background:#d97706;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Submit Code</button>
           </div>
           <div id="rotary-mfa-status" style="font-size:11px;color:#059669;margin-top:4px;display:none;"></div>
         </div>
@@ -207,12 +230,12 @@
       </div>
       <div style="background:#f8fafc;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e2e8f0;">
         <div style="display:flex;gap:6px;">
-          <button type="button" onclick="clearRotaryCredentials()" style="padding:6px 10px;background:#e2e8f0;color:#475569;border:none;border-radius:4px;cursor:pointer;font-size:11px;">Clear Session</button>
-          <button type="button" onclick="useServerDefaultRotaryCredentials()" style="padding:6px 10px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;font-size:11px;" title="Use credentials configured in the server's .env file">Use Server Default</button>
+          <button type="button" id="btn-clear-rotary-auth" style="padding:6px 10px;background:#e2e8f0;color:#475569;border:none;border-radius:4px;cursor:pointer;font-size:11px;">Clear Session</button>
+          <button type="button" id="btn-default-rotary-auth" style="padding:6px 10px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;font-size:11px;" title="Use credentials configured in the server's .env file">Use Server Default</button>
         </div>
         <div style="display:flex;gap:8px;">
-          <button type="button" onclick="closeRotaryAuthModal()" style="padding:6px 12px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Cancel</button>
-          <button type="button" id="btn-save-rotary-auth" onclick="saveRotaryCredentialsAndContinue()" style="padding:6px 16px;background:#0284c7;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Save &amp; Continue</button>
+          <button type="button" id="btn-cancel-rotary-auth" style="padding:6px 12px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Cancel</button>
+          <button type="button" id="btn-save-rotary-auth" style="padding:6px 16px;background:#0284c7;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Save &amp; Continue</button>
         </div>
       </div>
     </div>
@@ -223,7 +246,7 @@
     <div class="ai-modal-content" style="width:560px;">
       <div style="background:#1a3a5c;color:white;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
         <h3 style="margin:0;font-size:14px;color:white;">➕ Add / Configure Rotary Club</h3>
-        <button type="button" onclick="closeAddClubModal()" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
+        <button type="button" id="btn-close-add-club" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
       </div>
       <div style="padding:16px;">
         <p style="font-size:12px;color:#475569;margin-bottom:12px;">
@@ -262,7 +285,7 @@
             <label style="font-size:11px;font-weight:bold;display:block;margin-bottom:2px;">Default Map Longitude</label>
             <input type="text" id="new-club-lng" placeholder="-91.2000" value="-91.2000" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
           </div>
-          <button type="button" onclick="geocodeNewClubCity()" style="padding:6px 10px;background:#e2e8f0;color:#1e293b;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;font-size:11px;font-weight:600;">📍 Lookup City</button>
+          <button type="button" id="btn-geocode-club" style="padding:6px 10px;background:#e2e8f0;color:#1e293b;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;font-size:11px;font-weight:600;">📍 Lookup City</button>
         </div>
         <div style="margin-bottom:6px;">
           <label style="font-size:11px;font-weight:bold;display:block;margin-bottom:2px;">Club Overview Description (Optional)</label>
@@ -271,23 +294,37 @@
         <div id="add-club-error" style="display:none;color:#dc2626;font-size:12px;margin-top:6px;"></div>
       </div>
       <div style="background:#f8fafc;padding:10px 16px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #e2e8f0;">
-        <button type="button" onclick="closeAddClubModal()" style="padding:6px 14px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Cancel</button>
-        <button type="button" id="btn-save-new-club" onclick="saveNewClub()" style="padding:6px 16px;background:#059669;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">➕ Register Club</button>
+        <button type="button" id="btn-cancel-add-club" style="padding:6px 14px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Cancel</button>
+        <button type="button" id="btn-save-new-club" style="padding:6px 16px;background:#059669;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">➕ Register Club</button>
       </div>
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
-  <script src="https://unpkg.com/easymde/dist/easymde.min.js"></script>
-  <script src="https://unpkg.com/turndown/dist/turndown.js"></script>
-  <!-- Supabase JS Client -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Load our app first, synchronously.  GitHub or Local (testing)  -->
-    <!--    
-    <script src="https://mrosen.github.io/rcla_project_map/main.js"></script>
-    -->
-    <script src="main.js?v=2.2.0"></script>
+  <!-- Pinned CDN dependencies with verified Subresource Integrity (SRI) -->
+  <script
+    src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"
+    integrity="sha384-odPBjvtXVM/5hOYIr3A1dB+flh0c3wAT3bSesIOqEGmyUA4JoKf/YTWy0XKOYAY7"
+    crossorigin="anonymous"></script>
+  <script
+    src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"
+    integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a"
+    crossorigin="anonymous"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"
+    integrity="sha384-YieCqqg9gQufX7+5HcFvCEg/n3KUEdl8/Jb+A6J0npf1mB740VayvwKjTrtCeUoy"
+    crossorigin="anonymous"></script>
+
+  <script>
+    // Bridge Google Maps async callback cleanly with native ES modules
+    window.__googleMapsReady = false;
+    window.initMap = function () {
+      window.__googleMapsReady = true;
+      if (window.__rclaApp) {
+        window.__rclaApp.init();
+      }
+    };
+  </script>
+  <script type="module" src="js/app.js?v=3.0.0"></script>
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCO2h4ZlPyPDPuZaK1ljB2Rq3ZR_-b9178&libraries=places&callback=initMap" async defer></script>
 </body>
 </html>

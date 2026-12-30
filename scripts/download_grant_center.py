@@ -36,10 +36,27 @@ from playwright.async_api import async_playwright
 
 # Locate repository root dynamically
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from rcla.config import Settings  # noqa: E402
+from rcla.rotary_auth import RotaryAuthClient  # noqa: E402
+from rcla.supabase_repo import SupabaseRepository  # noqa: E402
 
 # Load environment configuration
 load_dotenv(REPO_ROOT / ".env")
 load_dotenv(Path.home() / "grantcenter" / ".env")
+
+
+def _make_repo(supabase_url: str, supabase_key: str) -> SupabaseRepository:
+    return SupabaseRepository(
+        Settings(
+            repo_root=REPO_ROOT,
+            supabase_url=(supabase_url or "").rstrip("/"),
+            supabase_anon_key=supabase_key or "",
+            supabase_service_key=supabase_key or "",
+        )
+    )
 
 SPC_LOGIN_URL = "https://my.rotary.org/login?destination=/en/secure/showcase"
 MYGRANTS_URL  = "https://spc.rotary.org/mygrants"
@@ -57,126 +74,27 @@ def log(s: str):
     print(f"[{datetime.now().strftime('%H:%M:%S')}] {s}", flush=True)
 
 async def dismiss_cookies(page):
-    selectors = [
-        "button:has-text('Accept All Cookies')",
-        "button:has-text('Accept All')",
-        "#onetrust-accept-btn-handler",
-        "button[id*='onetrust']",
-    ]
-    for sel in selectors:
-        try:
-            btn = await page.query_selector(sel)
-            if btn and await btn.is_visible():
-                await btn.click()
-                await page.wait_for_timeout(800)
-                return
-        except Exception:
-            pass
+    await RotaryAuthClient(log_fn=log).dismiss_cookies(page)
 
 def get_existing_supabase_assets(project_id: str, supabase_url: str, supabase_key: str, verify_pdf_size: bool = True, app_only_size_check: bool = False) -> set:
     """Queries Supabase project_assets for filenames that already exist for this project (excluding blank/tiny PDFs < 5KB)."""
     if not supabase_url or not supabase_key:
         return set()
-
-    clean_pid = project_id.upper().replace("-", "").replace(" ", "")
-    headers = {
-        "apikey": supabase_key,
-        "Authorization": f"Bearer {supabase_key}"
-    }
-    url = f"{supabase_url}/rest/v1/project_assets?project_id=eq.{clean_pid}&select=filename,public_url,storage_path"
-    valid_files = set()
-    try:
-        r = requests.get(url, headers=headers, timeout=15)
-        if r.status_code == 200 and isinstance(r.json(), list):
-            for row in r.json():
-                fn = (row.get("filename") or "").strip()
-                if not fn:
-                    continue
-                should_check_size = verify_pdf_size and fn.lower().endswith(".pdf") and (
-                    not app_only_size_check or "application" in fn.lower()
-                )
-                if should_check_size:
-                    pub_url = row.get("public_url") or (
-                        f"{supabase_url}/storage/v1/object/public/project-media/{row.get('storage_path')}"
-                        if row.get("storage_path") else ""
-                    )
-                    if pub_url:
-                        try:
-                            hr = requests.head(pub_url, timeout=8, allow_redirects=True)
-                            cl = int(hr.headers.get("content-length") or 0)
-                            if 0 < cl < 5000:
-                                log(f"  • Ignoring blank/tiny PDF in Supabase ({fn}: {cl:,} bytes) — will re-download.")
-                                continue
-                        except Exception:
-                            pass
-                valid_files.add(fn)
-    except Exception as e:
-        log(f"  Warning querying Supabase assets for {clean_pid}: {e}")
-    return valid_files
+    return _make_repo(supabase_url, supabase_key).get_existing_asset_filenames_sync(
+        project_id,
+        verify_pdf_size=verify_pdf_size,
+        app_only_size_check=app_only_size_check,
+    )
 
 def sync_file_to_supabase(project_id: str, file_path: Path, supabase_url: str, supabase_key: str):
     """Uploads file to Supabase Storage bucket 'project-media' and upserts into project_assets table."""
     if not supabase_url or not supabase_key:
         log("  Warning: Supabase credentials missing. Skipping cloud upload.")
         return False
-
-    clean_pid = project_id.upper().replace("-", "").replace(" ", "")
-    storage_path = f"{clean_pid}/{file_path.name}"
-    mime_type, _ = mimetypes.guess_type(str(file_path))
-    if not mime_type:
-        mime_type = "application/octet-stream"
-
-    ext = file_path.suffix.lower()
-    f_type = "document" if ext in (".pdf", ".xls", ".xlsx", ".doc", ".docx") else (
-        "image" if ext in (".jpg", ".jpeg", ".png", ".webp") else "other"
-    )
-
-    headers = {
-        "apikey": supabase_key,
-        "Authorization": f"Bearer {supabase_key}",
-    }
-
-    try:
-        # 1. Upload file blob to Supabase Storage
-        up_url = f"{supabase_url}/storage/v1/object/project-media/{storage_path}"
-        up_headers = {
-            **headers,
-            "Content-Type": mime_type,
-            "x-upsert": "true",
-        }
-        with open(file_path, "rb") as bf:
-            up_res = requests.post(up_url, headers=up_headers, data=bf.read(), timeout=60)
-        if up_res.status_code not in (200, 201):
-            log(f"  Storage upload returned HTTP {up_res.status_code} for {file_path.name}")
-            return False
-
-        # 2. Upsert metadata row in project_assets table
-        pub_url = f"{supabase_url}/storage/v1/object/public/project-media/{storage_path}"
-        asset_row = {
-            "project_id": clean_pid,
-            "filename": file_path.name,
-            "file_type": f_type,
-            "mime_type": mime_type,
-            "storage_path": storage_path,
-            "public_url": pub_url,
-            "display_order": 1,
-        }
-
-        chk_url = f"{supabase_url}/rest/v1/project_assets?project_id=eq.{clean_pid}&filename=eq.{file_path.name}&select=id"
-        chk = requests.get(chk_url, headers=headers, timeout=15)
-        if chk.status_code == 200 and chk.json():
-            existing_id = chk.json()[0]["id"]
-            patch_url = f"{supabase_url}/rest/v1/project_assets?id=eq.{existing_id}"
-            requests.patch(patch_url, headers=headers, json=asset_row, timeout=15)
-        else:
-            post_url = f"{supabase_url}/rest/v1/project_assets"
-            requests.post(post_url, headers=headers, json=asset_row, timeout=15)
-
+    ok = _make_repo(supabase_url, supabase_key).upload_project_file_sync(project_id, file_path)
+    if ok:
         log(f"  ✓ Synced to Supabase: {file_path.name} ({file_path.stat().st_size:,} bytes)")
-        return True
-    except Exception as e:
-        log(f"  Supabase sync error for {file_path.name}: {e}")
-        return False
+    return ok
 
 def extract_print_url(page_source: str) -> str:
     decoded = html_module.unescape(page_source)
@@ -635,40 +553,7 @@ def update_project_sync_status(project_id: str, sb_url: str, sb_key: str):
     """Updates projects.sync_status.grant_center in Supabase based on current valid assets in project_assets."""
     if not sb_url or not sb_key:
         return
-    clean_pid = project_id.upper().replace("-", "").replace(" ", "")
-    headers = {
-        "apikey": sb_key,
-        "Authorization": f"Bearer {sb_key}",
-        "Content-Type": "application/json"
-    }
-    try:
-        assets = get_existing_supabase_assets(clean_pid, sb_url, sb_key, verify_pdf_size=True)
-        app_pdf = next((f for f in sorted(assets) if "application" in f.lower() and f.lower().endswith(".pdf")), None)
-        reports = sorted([f for f in assets if "report" in f.lower() and f.lower().endswith(".pdf")])
-
-        pr = requests.get(f"{sb_url}/rest/v1/projects?id=eq.{clean_pid}&select=sync_status", headers=headers, timeout=15)
-        cur_ss = {}
-        if pr.status_code == 200 and isinstance(pr.json(), list) and pr.json():
-            cur_ss = pr.json()[0].get("sync_status") or {}
-        if not isinstance(cur_ss, dict):
-            cur_ss = {}
-
-        cur_ss["grant_center"] = {
-            "has_application_pdf": bool(app_pdf),
-            "application_pdf_name": app_pdf,
-            "report_count": len(reports),
-            "report_names": reports,
-            "total_assets": len(assets),
-            "last_synced": datetime.now().isoformat()
-        }
-        requests.patch(
-            f"{sb_url}/rest/v1/projects?id=eq.{clean_pid}",
-            headers=headers,
-            json={"sync_status": cur_ss},
-            timeout=15
-        )
-    except Exception as e:
-        log(f"  Warning updating sync_status for {clean_pid}: {e}")
+    _make_repo(sb_url, sb_key).update_grant_center_sync_status_sync(project_id)
 
 async def process_grant_page(grant_page, context, gn: str, force: bool = False, sb_url: str = "", sb_key: str = "", local_save_dir: Path = None):
     """Processes open grant tab: checks Supabase, downloads missing files to temp, and uploads straight to Supabase."""
@@ -735,110 +620,7 @@ async def process_grant_page(grant_page, context, gn: str, force: bool = False, 
     return True
 
 async def login(page, email, password):
-    masked_email = email[:3] + "..." + email[email.find("@"):] if "@" in email else "..."
-    log(f"Logging in to My Rotary as {masked_email}...")
-    await page.goto(SPC_LOGIN_URL, wait_until="domcontentloaded", timeout=45000)
-    await page.wait_for_timeout(3000)
-    await dismiss_cookies(page)
-
-    user_input = None
-    for _ in range(15):
-        await dismiss_cookies(page)
-        for sel in ["#okta-signin-username", "input[name='username']", "input[name='identifier']", "input[type='email']"]:
-            try:
-                el = await page.query_selector(sel)
-                if el:
-                    user_input = el
-                    break
-            except Exception:
-                pass
-        if user_input:
-            break
-        await page.wait_for_timeout(2000)
-
-    if not user_input:
-        raise RuntimeError(f"Okta login input not found on page: {page.url}")
-
-    await user_input.fill(email)
-    await page.wait_for_timeout(400)
-    await page.fill("#okta-signin-password, input[name='password'], input[type='password']", password)
-    await page.wait_for_timeout(400)
-
-    try:
-        await page.evaluate("""() => {
-            for (const id of ['onetrust-banner-sdk', 'onetrust-consent-sdk']) {
-                const el = document.getElementById(id);
-                if (el) el.remove();
-            }
-            const dark = document.querySelector('.onetrust-pc-dark-filter');
-            if (dark) dark.remove();
-        }""")
-    except Exception:
-        pass
-
-    submitted = False
-    for btn_sel in ["#okta-signin-submit", "input[type='submit']", "button[type='submit']"]:
-        try:
-            btn = await page.query_selector(btn_sel)
-            if btn:
-                await btn.click(force=True)
-                submitted = True
-                break
-        except Exception:
-            pass
-    if not submitted:
-        await page.keyboard.press("Enter")
-
-    mfa_file = Path("/tmp/rotary_mfa_code.txt")
-    if mfa_file.exists():
-        try: mfa_file.unlink()
-        except Exception: pass
-
-    mfa_prompted = False
-    post_login_ticks = 0
-    for _ in range(90):
-        await page.wait_for_timeout(1000)
-        cur_url = page.url.lower()
-        if "spc.rotary.org" in cur_url and "frmticket" not in cur_url:
-            break
-        if "my.rotary.org" in cur_url and "login" not in cur_url:
-            post_login_ticks += 1
-            if post_login_ticks >= 8:
-                break
-
-        login_error_msg = None
-        try:
-            # Check for invalid credentials error message (guard against mid-navigation context destruction)
-            err_el = await page.query_selector(".okta-form-infobox-error, .o-form-error-container .infobox-error")
-            if err_el and await err_el.is_visible():
-                err_txt = (await err_el.inner_text()).strip()
-                if err_txt:
-                    login_error_msg = f"MyRotary login failed: {err_txt}"
-
-            # Check for Okta MFA verification code input
-            mfa_input = await page.query_selector("input[name='credentials.passcode'], input[name='answer'], input.o-form-input-name-answer")
-            if mfa_input and await mfa_input.is_visible():
-                if not mfa_prompted:
-                    log("[MFA_REQUIRED] MyRotary requested a 2FA verification code. Please enter it in the prompt...")
-                    mfa_prompted = True
-                if mfa_file.exists():
-                    code = mfa_file.read_text(encoding="utf-8").strip()
-                    try: mfa_file.unlink()
-                    except Exception: pass
-                    if code:
-                        log("  Submitting MFA verification code...")
-                        await mfa_input.fill(code)
-                        verify_btn = await page.query_selector("input[type='submit'], button[type='submit']")
-                        if verify_btn:
-                            await verify_btn.click(force=True)
-                        mfa_prompted = False
-        except Exception:
-            # Ignore transient Playwright execution-context errors during page redirects
-            pass
-
-        if login_error_msg:
-            raise RuntimeError(login_error_msg)
-    log("  Logged in successfully.")
+    await RotaryAuthClient(log_fn=log).login(page, email, password, allow_fallback_url=False)
 
 def normalize_portal_status(section: str, badge_status: str = "") -> str:
     combined = f"{section or ''} {badge_status or ''}".lower()
