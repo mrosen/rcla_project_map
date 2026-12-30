@@ -26,12 +26,11 @@ from typing import Dict, List, Optional
 if sys.platform != "win32" and sys.prefix != "/home/msr/venv" and os.path.exists("/home/msr/venv/bin/python3"):
     os.execv("/home/msr/venv/bin/python3", ["/home/msr/venv/bin/python3"] + sys.argv)
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 
 from rcla.ai_synthesizer import ProjectSynthesizer, persist_gemini_key_to_env
-from rcla.auth import AuthenticatedMaintainer, MaintainerAuth
 from rcla.config import Settings, get_settings
 from rcla.job_runner import JobRunner, LogEventBus
 from rcla.models import (
@@ -61,7 +60,6 @@ settings: Settings = get_settings()
 supabase_repo = SupabaseRepository(settings)
 log_bus = LogEventBus(maxlen=500)
 job_runner = JobRunner(log_bus)
-maintainer_auth = MaintainerAuth(settings)
 synthesizer = ProjectSynthesizer(repo=supabase_repo, settings=settings, log_fn=log_bus.emit)
 
 app = FastAPI(
@@ -150,13 +148,6 @@ async def health_check():
     }
 
 
-@app.get("/api/auth/me")
-async def verify_maintainer_session(
-    maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
-):
-    return {"authenticated": True, "user_id": maintainer.user_id, "email": maintainer.email}
-
-
 @app.get("/api/status")
 async def get_status():
     return job_runner.state
@@ -187,18 +178,13 @@ async def get_supabase_status():
 
 @app.post("/api/cancel")
 @app.post("/api/tasks/cancel")
-async def cancel_active_task(
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
-):
+async def cancel_active_task():
     task_name = await job_runner.cancel()
     return {"success": True, "message": f"Cancelled {task_name}"}
 
 
 @app.post("/api/rotary/mfa-code")
-async def submit_rotary_mfa_code(
-    payload: MfaCodePayload,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
-):
+async def submit_rotary_mfa_code(payload: MfaCodePayload):
     clean_code = (payload.code or "").strip()
     if not clean_code:
         raise HTTPException(status_code=400, detail="Verification code cannot be empty.")
@@ -219,10 +205,7 @@ async def list_clubs():
 
 
 @app.post("/api/clubs")
-async def upsert_club(
-    payload: ClubRegistryItem,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
-):
+async def upsert_club(payload: ClubRegistryItem):
     slug = re.sub(r"[^a-z0-9]+", "-", payload.id.strip().lower()).strip("-")
     if not slug:
         raise HTTPException(status_code=400, detail="Invalid club ID.")
@@ -409,7 +392,6 @@ async def trigger_grantcenter_sync(
     background_tasks: BackgroundTasks,
     dry_run: bool = True,
     payload: Optional[GrantCenterSyncPayload] = None,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
 ):
     if job_runner.is_running:
         raise HTTPException(status_code=409, detail=f"Job already running: {job_runner.state.get('task')}")
@@ -471,7 +453,6 @@ async def trigger_spc_export(
     background_tasks: BackgroundTasks,
     dry_run: bool = True,
     payload: Optional[SPCExportPayload] = None,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
 ):
     if job_runner.is_running:
         raise HTTPException(status_code=409, detail=f"Job already running: {job_runner.state.get('task')}")
@@ -486,10 +467,7 @@ async def trigger_spc_export(
 
 
 @app.post("/api/config/gemini-key")
-async def set_gemini_key(
-    payload: GeminiKeyPayload,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
-):
+async def set_gemini_key(payload: GeminiKeyPayload):
     key = payload.api_key.strip()
     if not key:
         raise HTTPException(status_code=400, detail="Gemini API key cannot be empty.")
@@ -579,7 +557,6 @@ async def get_project_sync_status(project_id: str):
 async def synthesize_project_data(
     project_id: str,
     payload: SynthesizePayload,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
 ):
     return await synthesizer.synthesize(project_id, payload)
 
@@ -644,7 +621,6 @@ async def trigger_fetch_ri_files(
     project_id: str,
     background_tasks: BackgroundTasks,
     payload: Optional[SingleProjectRotaryPayload] = None,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
 ):
     if job_runner.is_running:
         raise HTTPException(status_code=409, detail=f"Job already running: {job_runner.state.get('task')}")
@@ -658,7 +634,6 @@ async def trigger_single_spc_export(
     background_tasks: BackgroundTasks,
     dry_run: bool = True,
     payload: Optional[SingleProjectRotaryPayload] = None,
-    _maintainer: AuthenticatedMaintainer = Depends(maintainer_auth),
 ):
     if job_runner.is_running:
         raise HTTPException(status_code=409, detail=f"Job already running: {job_runner.state.get('task')}")

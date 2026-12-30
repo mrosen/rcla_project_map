@@ -55,7 +55,6 @@ class RclaProjectMapApp {
         onShowOverview: () => this.showOverview(),
         onTriggerRiFetch: (gid) => this.maintainerController.triggerProjectRiFetch(gid),
         onTriggerSpcExport: (gid, dryRun) => this.maintainerController.triggerProjectSpcExport(gid, dryRun),
-        onEnsureSignedIn: () => this.maintainerController.ensureSignedIn(),
       }
     );
   }
@@ -303,7 +302,6 @@ class RclaProjectMapApp {
     document.getElementById('backend-status-indicator')?.addEventListener('click', () => this.maintainerController.toggleMaintenanceMode());
 
     // Maintainer bar buttons
-    document.getElementById('btn-maintainer-signin')?.addEventListener('click', () => this.maintainerController.openMaintainerAuthModal());
     document.getElementById('btn-rotary-account')?.addEventListener('click', () => this.maintainerController.openRotaryAuthModal(false));
     document.getElementById('btn-new-project')?.addEventListener('click', () => this.openCreateForm());
     document.getElementById('btn-sync-dry')?.addEventListener('click', () => this.maintainerController.triggerSync(true));
@@ -313,15 +311,6 @@ class RclaProjectMapApp {
     document.getElementById('btn-cancel-task')?.addEventListener('click', () => this.maintainerController.cancelActiveTask());
     document.getElementById('btn-toggle-logs')?.addEventListener('click', () => this.maintainerController.toggleLogConsole());
     document.getElementById('btn-exit-maint')?.addEventListener('click', () => this.maintainerController.toggleMaintenanceMode(false));
-
-    // Maintainer Supabase Auth modal
-    document.getElementById('btn-close-maint-auth')?.addEventListener('click', () => this.maintainerController.closeMaintainerAuthModal(false));
-    document.getElementById('btn-cancel-maint-auth')?.addEventListener('click', () => this.maintainerController.closeMaintainerAuthModal(false));
-    document.getElementById('btn-submit-maint-signin')?.addEventListener('click', () => this.maintainerController.submitMaintainerSignIn());
-    document.getElementById('btn-maint-signout')?.addEventListener('click', () => this.maintainerController.signOutMaintainer());
-    document.getElementById('maint-password-input')?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') this.maintainerController.submitMaintainerSignIn();
-    });
 
     // AI Notes modal
     document.getElementById('btn-close-ai-notes')?.addEventListener('click', () => this.editorView.closeAiNotesModal());

@@ -30,23 +30,12 @@ export class MaintainerController {
     this.lastStatus = 'idle';
     this.mfaPromptShownForRun = false;
     this.pendingRotaryAction = null;
-    this._authResolve = null;
   }
 
   init() {
     this.store.isMaintenanceMode = this._checkInitialMaintenanceMode();
     this.applyMaintenanceModeUI();
     this.updateRotaryAccountButtonUI();
-
-    this.supabaseRepo.getSession().then((session) => {
-      this.store.authSession = session;
-      this.updateMaintainerAuthButtonUI();
-    });
-
-    this.supabaseRepo.onAuthStateChange((session) => {
-      this.store.authSession = session;
-      this.updateMaintainerAuthButtonUI();
-    });
 
     if (this.store.isMaintenanceMode) {
       this.startClient();
@@ -102,9 +91,6 @@ export class MaintainerController {
 
     if (this.store.isMaintenanceMode) {
       this.startClient();
-      if (!this.store.authSession) {
-        this.openMaintainerAuthModal();
-      }
     } else {
       this.stopClient();
     }
@@ -136,118 +122,6 @@ export class MaintainerController {
     document.querySelectorAll('.local-only-btn').forEach((el) => {
       el.style.display = hasBackend && this.store.isMaintenanceMode ? '' : 'none';
     });
-
-    this.updateMaintainerAuthButtonUI();
-  }
-
-  // --- Supabase Email + Password Maintainer Auth Modal ---
-
-  updateMaintainerAuthButtonUI() {
-    const btn = document.getElementById('btn-maintainer-signin');
-    if (!btn) return;
-    const email = this.store.authSession?.user?.email;
-    if (email) {
-      const short = email.length > 20 ? `${email.slice(0, 18)}…` : email;
-      btn.textContent = `👤 ${short}`;
-      btn.style.background = '#059669';
-      btn.title = `Signed in as maintainer ${email} (click to sign out or switch account)`;
-    } else {
-      btn.textContent = '🔑 Maintainer Sign In';
-      btn.style.background = '#dc2626';
-      btn.title = 'Sign in with your Supabase Maintainer account to edit projects or run sync jobs';
-    }
-  }
-
-  async ensureSignedIn() {
-    const session = await this.supabaseRepo.getSession();
-    this.store.authSession = session;
-    this.updateMaintainerAuthButtonUI();
-    if (session?.access_token) return true;
-
-    return new Promise((resolve) => {
-      this._authResolve = resolve;
-      this.openMaintainerAuthModal();
-    });
-  }
-
-  openMaintainerAuthModal() {
-    const modal = document.getElementById('maintainer-auth-modal');
-    if (!modal) return;
-    const signedInBox = document.getElementById('maint-signed-in-box');
-    const signInForm = document.getElementById('maint-signin-form');
-    const emailSpan = document.getElementById('maint-signed-in-email');
-    const errEl = document.getElementById('maint-auth-error');
-    if (errEl) errEl.style.display = 'none';
-
-    const userEmail = this.store.authSession?.user?.email;
-    if (userEmail) {
-      if (signedInBox) signedInBox.style.display = 'block';
-      if (signInForm) signInForm.style.display = 'none';
-      if (emailSpan) emailSpan.textContent = userEmail;
-    } else {
-      if (signedInBox) signedInBox.style.display = 'none';
-      if (signInForm) signInForm.style.display = 'block';
-      const emailInp = document.getElementById('maint-email-input');
-      if (emailInp) emailInp.focus();
-    }
-    modal.style.display = 'flex';
-  }
-
-  closeMaintainerAuthModal(authenticated = false) {
-    const modal = document.getElementById('maintainer-auth-modal');
-    if (modal) modal.style.display = 'none';
-    if (this._authResolve) {
-      const res = this._authResolve;
-      this._authResolve = null;
-      res(authenticated);
-    }
-  }
-
-  async submitMaintainerSignIn() {
-    const email = document.getElementById('maint-email-input')?.value.trim() || '';
-    const password = document.getElementById('maint-password-input')?.value || '';
-    const errEl = document.getElementById('maint-auth-error');
-    const btn = document.getElementById('btn-submit-maint-signin');
-
-    if (!email || !password) {
-      if (errEl) {
-        errEl.style.display = 'block';
-        errEl.textContent = 'Please enter both email and password.';
-      }
-      return;
-    }
-
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Signing in…';
-    }
-    if (errEl) errEl.style.display = 'none';
-
-    try {
-      const session = await this.supabaseRepo.signInWithPassword(email, password);
-      this.store.authSession = session;
-      this.updateMaintainerAuthButtonUI();
-      const pwdInp = document.getElementById('maint-password-input');
-      if (pwdInp) pwdInp.value = '';
-      this.closeMaintainerAuthModal(true);
-    } catch (err) {
-      if (errEl) {
-        errEl.style.display = 'block';
-        errEl.textContent = err.message || 'Sign-in failed. Check your Supabase credentials.';
-      }
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'Sign In';
-      }
-    }
-  }
-
-  async signOutMaintainer() {
-    await this.supabaseRepo.signOut();
-    this.store.authSession = null;
-    this.updateMaintainerAuthButtonUI();
-    this.closeMaintainerAuthModal(false);
   }
 
   // --- SSE Log Stream & Status Polling ---
@@ -556,7 +430,6 @@ export class MaintainerController {
     const code = document.getElementById('rotary-mfa-input')?.value.trim() || '';
     const mfaStatus = document.getElementById('rotary-mfa-status');
     if (!code) return;
-    if (!(await this.ensureSignedIn())) return;
     try {
       await this.orchestratorClient.submitMfaCode(code);
       if (mfaStatus) {
@@ -584,7 +457,6 @@ export class MaintainerController {
   }
 
   async triggerSync(dryRun = true) {
-    if (!(await this.ensureSignedIn())) return;
     this.ensureRotaryCredentials(async (creds) => {
       this._prepareJobUi();
       try {
@@ -601,7 +473,6 @@ export class MaintainerController {
   }
 
   async triggerSpcExport(dryRun = true) {
-    if (!(await this.ensureSignedIn())) return;
     this.ensureRotaryCredentials(async (creds) => {
       this._prepareJobUi();
       try {
@@ -618,7 +489,6 @@ export class MaintainerController {
   }
 
   async triggerProjectRiFetch(projectId) {
-    if (!(await this.ensureSignedIn())) return;
     this.store.activeProjectId = projectId;
     this.ensureRotaryCredentials(async (creds) => {
       if (!confirm(`Fetch files and reconcile attachments from Rotary Grant Center for ${projectId}?`)) return;
@@ -636,7 +506,6 @@ export class MaintainerController {
   }
 
   async triggerProjectSpcExport(projectId, dryRun = true) {
-    if (!(await this.ensureSignedIn())) return;
     this.store.activeProjectId = projectId;
     this.ensureRotaryCredentials(async (creds) => {
       if (!dryRun) {
@@ -668,7 +537,6 @@ export class MaintainerController {
   }
 
   async cancelActiveTask() {
-    if (!(await this.ensureSignedIn())) return;
     const cancelBtn = document.getElementById('btn-cancel-task');
     if (cancelBtn) {
       cancelBtn.disabled = true;
@@ -740,7 +608,6 @@ export class MaintainerController {
   }
 
   async saveNewClub() {
-    if (!(await this.ensureSignedIn())) return;
     const name = document.getElementById('new-club-name')?.value.trim() || '';
     const district = document.getElementById('new-club-district')?.value.trim() || '';
     const country = document.getElementById('new-club-country')?.value.trim() || 'United States';

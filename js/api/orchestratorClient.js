@@ -13,19 +13,9 @@ export class OrchestratorClient {
     return getEffectiveBackendUrl();
   }
 
-  async _authHeaders(includeJson = true) {
-    const headers = {};
-    if (includeJson) headers['Content-Type'] = 'application/json';
-    const token = await this.supabaseRepo.getAccessToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    return headers;
-  }
-
   async _request(path, options = {}) {
     const url = `${this.baseUrl}${path}`;
-    const headers = await this._authHeaders(options.body !== undefined);
+    const headers = options.body !== undefined ? { 'Content-Type': 'application/json' } : {};
     const res = await fetch(url, {
       ...options,
       headers: { ...headers, ...(options.headers || {}) },
@@ -44,10 +34,6 @@ export class OrchestratorClient {
       throw err;
     }
     return data;
-  }
-
-  async verifyAuth() {
-    return this._request('/api/auth/me', { method: 'GET' });
   }
 
   async getStatus() {

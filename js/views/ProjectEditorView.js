@@ -20,7 +20,7 @@ export class ProjectEditorView {
     supabaseRepo,
     orchestratorClient,
     mapController,
-    { onReloadData, onShowDetail, onShowOverview, onTriggerRiFetch, onTriggerSpcExport, onEnsureSignedIn }
+    { onReloadData, onShowDetail, onShowOverview, onTriggerRiFetch, onTriggerSpcExport }
   ) {
     this.store = store;
     this.supabaseRepo = supabaseRepo;
@@ -31,7 +31,6 @@ export class ProjectEditorView {
     this.onShowOverview = onShowOverview;
     this.onTriggerRiFetch = onTriggerRiFetch;
     this.onTriggerSpcExport = onTriggerSpcExport;
-    this.onEnsureSignedIn = onEnsureSignedIn;
 
     this.pasteAbortCtrl = null;
     this.isUploadingImage = false;
@@ -592,7 +591,6 @@ export class ProjectEditorView {
 
   async _uploadImageBlob(blob, projectId) {
     if (this.isUploadingImage) return;
-    if (!(await this.onEnsureSignedIn())) return;
     this.isUploadingImage = true;
 
     const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
@@ -642,7 +640,6 @@ export class ProjectEditorView {
   async _handleFileInputUpload(event, projectId) {
     const files = event.target.files;
     if (!files || files.length === 0) return;
-    if (!(await this.onEnsureSignedIn())) return;
 
     const banner = document.getElementById('paste-status-banner');
     if (banner) {
@@ -754,7 +751,6 @@ export class ProjectEditorView {
       `;
 
       card.querySelector('[data-action="set-cover"]')?.addEventListener('click', async () => {
-        if (!(await this.onEnsureSignedIn())) return;
         await this.supabaseRepo.setCoverPhoto(projectId, fn);
         const p = this.store.findProjectById(projectId);
         if (p?.project_assets) {
@@ -769,7 +765,6 @@ export class ProjectEditorView {
       card.querySelector('[data-action="ai-pdf"]')?.addEventListener('click', () => this.synthesizeFromAi(projectId, 'pdf'));
 
       card.querySelector('.asset-caption-input')?.addEventListener('change', async (e) => {
-        if (!(await this.onEnsureSignedIn())) return;
         await this.supabaseRepo.saveAssetCaption(projectId, fn, e.target.value);
         const p = this.store.findProjectById(projectId);
         const asset = p?.project_assets?.find((x) => x.filename === fn);
@@ -778,7 +773,6 @@ export class ProjectEditorView {
 
       card.querySelector('[data-action="delete-asset"]')?.addEventListener('click', async () => {
         if (!confirm(`Are you sure you want to delete "${fn}"?`)) return;
-        if (!(await this.onEnsureSignedIn())) return;
         try {
           await this.supabaseRepo.deleteProjectAsset(projectId, fn);
           const p = this.store.findProjectById(projectId);
@@ -800,7 +794,6 @@ export class ProjectEditorView {
   }
 
   async saveProjectEdits() {
-    if (!(await this.onEnsureSignedIn())) return;
     const p = this.store.projects[this.store.activeEditIdx];
     if (!p) return;
 
@@ -1026,7 +1019,6 @@ export class ProjectEditorView {
   }
 
   async saveNewProject() {
-    if (!(await this.onEnsureSignedIn())) return;
     const btn = document.getElementById('btn-save-project');
     if (btn) {
       btn.textContent = 'Creating...';
@@ -1152,7 +1144,6 @@ export class ProjectEditorView {
   }
 
   async synthesizeFromAi(projectId, source = 'pdf', notesText = '', customApiKey = null) {
-    if (!(await this.onEnsureSignedIn())) return;
     const banner = document.getElementById('ai-status-banner');
     if (banner) {
       banner.style.display = 'block';

@@ -22,7 +22,6 @@ Interactive multi-club Google Maps archive and integration workbench for the **R
 2. **Canonical Datastore (Supabase Cloud)** — PostgreSQL (`projects`, `project_links`, `project_assets`, `clubs`, `maintainers`) + `project-media` Storage bucket. All application logic reads exclusively from Supabase.
 3. **Backend Orchestrator (`orchestrator.py` + `rcla/`)** — Thin FastAPI server (deployed on Google Cloud Run via `Dockerfile`, or locally on port `8000`) delegating to the shared `rcla` Python package:
    - `rcla/config.py`, `rcla/models.py`, `rcla/supabase_repo.py`
-   - `rcla/auth.py` — Supabase Auth JWT verification for Maintainer endpoints
    - `rcla/job_runner.py` — Subprocess worker manager, job-scoped IPC, SSE log streaming
    - `rcla/rotary_auth.py` — Shared Playwright MyRotary/Okta login + MFA handler
    - `rcla/club_resolver.py` & `rcla/spc_payload.py` — Multi-club resolver & Rotary SPC payload builder
@@ -40,12 +39,7 @@ Interactive multi-club Google Maps archive and integration workbench for the **R
 /home/msr/venv/bin/python3 orchestrator.py
 ```
 
-Open **http://localhost:8000** in your browser. Press `Ctrl+Shift+M` (or add `?maint=1`) to toggle Maintainer Mode.
-
-### Maintainer Security Setup (One-Time in Supabase Dashboard)
-1. In **Supabase Dashboard → Authentication → Users**, create your maintainer account (email + password — never stored in git or `.env`).
-2. In **Supabase Dashboard → SQL Editor**, edit the `INSERT INTO public.maintainers` email in `sql/002_security_rls_and_clubs.sql` and run it to create `public.clubs`, `public.maintainers`, and tighten write RLS policies while keeping public reads open.
-3. For local-only testing without signing in, you may optionally set `DEV_AUTH_BYPASS=true` in your local `.env` (off by default in production/Docker).
+Open **http://localhost:8000** in your browser. Press `Ctrl+Shift+M` (or add `?maint=1`) to toggle Maintainer Mode. Grant Center Sync and SPC Export prompt for each user's **MyRotary.org** session credentials (stored only in browser tab `sessionStorage`).
 
 ---
 

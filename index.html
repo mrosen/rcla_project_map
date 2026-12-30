@@ -82,7 +82,7 @@
     .timeline-title { font-weight: 600; font-size: 13px; color: #1e293b; margin-top: 1px; }
     .timeline-notes { font-size: 12px; color: #475569; margin-top: 2px; }
 
-    #ai-notes-modal, #rotary-auth-modal, #add-club-modal, #maintainer-auth-modal {
+    #ai-notes-modal, #rotary-auth-modal, #add-club-modal {
       display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
       background: rgba(0,0,0,0.6); z-index: 999999; align-items: center; justify-content: center;
     }
@@ -101,7 +101,6 @@
       <span id="sync-step" class="local-only-btn" style="color: #94a3b8;"></span>
     </div>
     <div class="maint-group">
-      <button id="btn-maintainer-signin" class="maint-btn" style="background:#dc2626;" title="Sign in with your Supabase Maintainer account">🔑 Maintainer Sign In</button>
       <button id="btn-rotary-account" class="maint-btn" style="background:#0284c7;" title="Configure your MyRotary.org credentials for Grant Center Sync & SPC Export">🔐 MyRotary Account</button>
       <button id="btn-new-project" class="maint-btn btn-new">➕ New Project</button>
       <button id="btn-sync-dry" class="maint-btn btn-dry local-only-btn" title="Audit and check Grant Center against catalog">Grant Sync (Dry)</button>
@@ -139,42 +138,6 @@
     </div>
     <div id="divider"></div>
     <div id="right-pane"><div id="loading" style="padding:20px;">Loading project data…</div></div>
-  </div>
-
-  <!-- Supabase Maintainer Sign-In Modal (Email + Password, hosted by Supabase Auth) -->
-  <div id="maintainer-auth-modal">
-    <div class="ai-modal-content" style="width:460px;">
-      <div style="background:#0f172a;color:white;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-        <h3 style="margin:0;font-size:14px;color:white;">🔑 Maintainer Sign In (Supabase Auth)</h3>
-        <button type="button" id="btn-close-maint-auth" style="background:none;border:none;color:white;font-size:16px;cursor:pointer;">✕</button>
-      </div>
-      <div style="padding:16px;">
-        <div id="maint-signed-in-box" style="display:none;">
-          <p style="font-size:13px;color:#1e293b;margin-bottom:12px;">
-            Signed in as maintainer: <strong id="maint-signed-in-email"></strong>
-          </p>
-          <button type="button" id="btn-maint-signout" style="padding:7px 14px;background:#dc2626;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Sign Out</button>
-        </div>
-        <div id="maint-signin-form">
-          <p style="font-size:12px;color:#475569;margin-bottom:12px;line-height:1.45;">
-            Sign in with your <strong>Supabase Maintainer</strong> email and password to edit projects, upload media, or run Grant Center &amp; SPC sync jobs.
-          </p>
-          <div style="margin-bottom:10px;">
-            <label style="font-size:11px;font-weight:bold;display:block;margin-bottom:3px;color:#1e293b;">Maintainer Email</label>
-            <input type="email" id="maint-email-input" placeholder="maintainer@example.com" autocomplete="username" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:4px;font-size:13px;">
-          </div>
-          <div style="margin-bottom:10px;">
-            <label style="font-size:11px;font-weight:bold;display:block;margin-bottom:3px;color:#1e293b;">Password</label>
-            <input type="password" id="maint-password-input" placeholder="Enter your Supabase password" autocomplete="current-password" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:4px;font-size:13px;">
-          </div>
-          <div id="maint-auth-error" style="display:none;color:#dc2626;font-size:12px;margin-top:6px;"></div>
-        </div>
-      </div>
-      <div style="background:#f8fafc;padding:10px 16px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #e2e8f0;">
-        <button type="button" id="btn-cancel-maint-auth" style="padding:6px 12px;background:#94a3b8;color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Close</button>
-        <button type="button" id="btn-submit-maint-signin" style="padding:6px 16px;background:#059669;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">Sign In</button>
-      </div>
-    </div>
   </div>
 
   <!-- Gemini AI Notes Modal -->
